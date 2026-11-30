@@ -427,7 +427,8 @@ public class StockRequisitionAnalyticsService {
             headerStyle.setFillForegroundColor(IndexedColors.GREY_80_PERCENT.getIndex());
             headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             headerStyle.setAlignment(HorizontalAlignment.CENTER);
-            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+            // VerticalAlignment aqui é do Apache POI (o import explícito no topo é do iText)
+            headerStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
 
             CellStyle titleStyle = workbook.createCellStyle();
             Font titleFont = workbook.createFont();
