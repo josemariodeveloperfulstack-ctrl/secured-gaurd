@@ -2157,6 +2157,14 @@ Para excluir este funcionário:
         filterCompanies={filterCompanies}
         filterWorkPosts={filterSectors.map(s => ({ id: s.id, name: s.name }))}
         filterPositions={filterPositions}
+        initialStatuses={selectedStatuses}
+        initialCompanies={selectedCompanies}
+        initialPositions={selectedPositions}
+        initialSectors={selectedSectors}
+        initialHireDateFrom={hireDateFrom}
+        initialHireDateTo={hireDateTo}
+        initialTerminationDateFrom={terminationDateFrom}
+        initialTerminationDateTo={terminationDateTo}
       />
 
       {/* Modal de Crachá / QR Code (Onda 1) */}

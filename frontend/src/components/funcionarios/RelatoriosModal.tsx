@@ -31,7 +31,7 @@ import {
     AlertCircle
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { employeeService } from '@/services/employeeService';
+import { employeeService, mapBankDataFromApi } from '@/services/employeeService';
 import { Employee } from '@/types/employee';
 import {
     Select,
@@ -98,7 +98,7 @@ const REPORT_COLUMNS: { key: string; label: string }[] = [
     { key: 'pixKey', label: 'Chave PIX' },
 ];
 
-const DEFAULT_PDF_COLUMNS = ['name', 'registrationNumber', 'position', 'workPost', 'company', 'status'];
+const DEFAULT_PDF_COLUMNS = ['name', 'registrationNumber', 'position', 'workPost', 'company', 'status', 'bankAccount', 'pixKey'];
 
 interface RelatoriosModalProps {
     open: boolean;
@@ -107,6 +107,14 @@ interface RelatoriosModalProps {
     filterCompanies?: Array<{ id: string; name?: string; sigla?: string }>;
     filterWorkPosts?: Array<{ id: string; name: string }>;
     filterPositions?: Array<{ id: string; name: string }>;
+    initialStatuses?: string[];
+    initialCompanies?: string[];
+    initialPositions?: string[];
+    initialSectors?: string[];
+    initialHireDateFrom?: string;
+    initialHireDateTo?: string;
+    initialTerminationDateFrom?: string;
+    initialTerminationDateTo?: string;
 }
 
 export function RelatoriosModal({
@@ -115,7 +123,15 @@ export function RelatoriosModal({
     employees,
     filterCompanies,
     filterWorkPosts,
-    filterPositions
+    filterPositions,
+    initialStatuses,
+    initialCompanies,
+    initialPositions,
+    initialSectors,
+    initialHireDateFrom,
+    initialHireDateTo,
+    initialTerminationDateFrom,
+    initialTerminationDateTo
 }: RelatoriosModalProps) {
     const { user } = useAuth();
     const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -150,9 +166,92 @@ export function RelatoriosModal({
     const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
     const [isLoadingAll, setIsLoadingAll] = useState(false);
 
-    // Fetch all employees when modal opens
+    // Sincroniza filtros com os filtros da tela principal ao abrir e busca todos os funcionários
     useEffect(() => {
         if (open) {
+            // Status inicial
+            if (initialStatuses && initialStatuses.length > 0) {
+                const first = initialStatuses[0];
+                setStatusFilter(first && first !== 'all' ? first : 'all');
+            } else {
+                setStatusFilter('all');
+            }
+
+            // Empresas iniciais
+            if (initialCompanies && initialCompanies.length > 0) {
+                const valid = initialCompanies.filter(c => c && c !== 'all');
+                if (valid.length > 0) {
+                    const mapped = valid.map(cId => {
+                        const found = filterCompanies?.find(c => String(c.id) === String(cId));
+                        return found ? (found.sigla || found.name || cId) : cId;
+                    });
+                    setCompanyFilters(mapped);
+                } else {
+                    setCompanyFilters([]);
+                }
+            } else {
+                setCompanyFilters([]);
+            }
+
+            // Cargos iniciais
+            if (initialPositions && initialPositions.length > 0) {
+                const valid = initialPositions.filter(p => p && p !== 'all');
+                if (valid.length > 0) {
+                    const mapped = valid.map(pId => {
+                        const found = filterPositions?.find(p => String(p.id) === String(pId));
+                        return found ? found.name : pId;
+                    });
+                    setPositionFilters(mapped);
+                } else {
+                    setPositionFilters([]);
+                }
+            } else {
+                setPositionFilters([]);
+            }
+
+            // Setores iniciais
+            if (initialSectors && initialSectors.length > 0) {
+                const valid = initialSectors.filter(s => s && s !== 'all');
+                setWorkPostFilters(valid);
+            } else {
+                setWorkPostFilters([]);
+            }
+
+            // Intervalo de Admissão inicial
+            if (initialHireDateFrom) {
+                const parsed = parseDateFromBackend(initialHireDateFrom);
+                setHireDateStart(parsed || undefined);
+            } else {
+                setHireDateStart(undefined);
+            }
+            if (initialHireDateTo) {
+                const parsed = parseDateFromBackend(initialHireDateTo);
+                setHireDateEnd(parsed || undefined);
+            } else {
+                setHireDateEnd(undefined);
+            }
+
+            // Intervalo de Rescisão inicial
+            if (initialTerminationDateFrom) {
+                const parsed = parseDateFromBackend(initialTerminationDateFrom);
+                setTermDateStart(parsed || undefined);
+            } else {
+                setTermDateStart(undefined);
+            }
+            if (initialTerminationDateTo) {
+                const parsed = parseDateFromBackend(initialTerminationDateTo);
+                setTermDateEnd(parsed || undefined);
+            } else {
+                setTermDateEnd(undefined);
+            }
+
+            // Outros filtros
+            setAsoFilter('all');
+            setLaudoFilter('all');
+            setGenderFilter('all');
+            setTerminationReasonFilter('all');
+            setFeriasFilter('all');
+
             const fetchAll = async () => {
                 setIsLoadingAll(true);
                 try {
@@ -174,14 +273,37 @@ export function RelatoriosModal({
 
     // Optimized: Pre-process employees to have numeric timestamps for lightning-fast filtering
     const processedEmployees = useMemo(() => {
-        const toLocalDayTime = (dateStr?: string | null) => {
-            const parsed = parseDateFromBackend(dateStr ?? undefined);
+        const toLocalDayTime = (dateVal?: string | Date | null) => {
+            if (!dateVal) return undefined;
+            if (dateVal instanceof Date) {
+                if (isNaN(dateVal.getTime())) return undefined;
+                const d = new Date(dateVal);
+                d.setHours(0, 0, 0, 0);
+                return d.getTime();
+            }
+            const dateStr = String(dateVal).trim();
+            if (dateStr.includes('/')) {
+                const parts = dateStr.split('/');
+                if (parts.length === 3) {
+                    const d = parseInt(parts[0], 10);
+                    const m = parseInt(parts[1], 10) - 1;
+                    const y = parseInt(parts[2], 10);
+                    const date = new Date(y, m, d, 12, 0, 0);
+                    if (!isNaN(date.getTime())) {
+                        date.setHours(0, 0, 0, 0);
+                        return date.getTime();
+                    }
+                }
+            }
+            const parsed = parseDateFromBackend(dateStr);
             if (!parsed) return undefined;
             parsed.setHours(0, 0, 0, 0);
             return parsed.getTime();
         };
 
-        return allEmployees.map(emp => {
+        const sourceList = allEmployees.length > 0 ? allEmployees : (employees || []);
+
+        return sourceList.map(emp => {
             const hireTime = toLocalDayTime(emp.hireDate);
             const termTime = toLocalDayTime(emp.dataRescisao || emp.terminationDate);
             const asoTime = toLocalDayTime(emp.exameMedicoVencimento);
@@ -197,28 +319,36 @@ export function RelatoriosModal({
                 _feriasVencTime: feriasVencTime
             };
         });
-    }, [allEmployees]);
+    }, [allEmployees, employees]);
 
     const getCompanyLabel = (emp: Employee) =>
         emp.company?.sigla || emp.company?.name || emp.empresaNome || '';
 
     // Extract unique filter options from the employees list or use provided full lists
     const { companies, workPosts, positions } = useMemo(() => {
-        let finalCompanies: string[] = [];
-        let finalWorkPosts: string[] = [];
-        let finalPositions: string[] = [];
+        const comps = new Set<string>();
+        const posts = new Set<string>();
+        const pos = new Set<string>();
 
-        if (filterCompanies && filterWorkPosts && filterPositions) {
-            finalCompanies = filterCompanies.map(c => c.sigla || c.name || '').filter(Boolean).sort();
-            finalWorkPosts = filterWorkPosts.map(wp => wp.name).filter(Boolean).sort();
-            finalPositions = filterPositions.map(p => p.name).filter(Boolean).sort();
+        if (filterCompanies) {
+            filterCompanies.forEach(c => {
+                const label = c.sigla || c.name || '';
+                if (label) comps.add(label);
+            });
+        }
+        if (filterWorkPosts) {
+            filterWorkPosts.forEach(wp => {
+                if (wp.name) posts.add(wp.name);
+            });
+        }
+        if (filterPositions) {
+            filterPositions.forEach(p => {
+                if (p.name) pos.add(p.name);
+            });
         }
 
-        const comps = new Set<string>(finalCompanies);
-        const posts = new Set<string>(finalWorkPosts);
-        const pos = new Set<string>(finalPositions);
-
-        allEmployees.forEach(emp => {
+        const sourceList = allEmployees.length > 0 ? allEmployees : (employees || []);
+        sourceList.forEach(emp => {
             const cName = getCompanyLabel(emp);
             if (cName) comps.add(cName);
 
@@ -237,11 +367,12 @@ export function RelatoriosModal({
             workPosts: Array.from(posts).sort(),
             positions: Array.from(pos).sort(),
         };
-    }, [allEmployees, filterCompanies, filterWorkPosts, filterPositions]);
+    }, [allEmployees, employees, filterCompanies, filterWorkPosts, filterPositions]);
 
-    // Use deferred value for filtering to keep UI responsive
-    // Unified deferred value for all filters - much more efficient than multiple hooks
-    const deferredFilters = useDeferredValue({
+    // Use deferred value for filtering to keep UI responsive.
+    // O objeto precisa ser memoizado: um literal novo a cada render faz o
+    // useDeferredValue agendar outra atualização indefinidamente (loop de render).
+    const currentFilters = useMemo(() => ({
         status: statusFilter,
         aso: asoFilter,
         laudo: laudoFilter,
@@ -255,7 +386,12 @@ export function RelatoriosModal({
         termDateStart,
         termDateEnd,
         ferias: feriasFilter
-    });
+    }), [
+        statusFilter, asoFilter, laudoFilter, companyFilters, workPostFilters,
+        positionFilters, genderFilter, terminationReasonFilter, hireDateStart,
+        hireDateEnd, termDateStart, termDateEnd, feriasFilter
+    ]);
+    const deferredFilters = useDeferredValue(currentFilters);
 
     const normalizeStatus = (status?: string) => (status || '').toUpperCase().trim();
 
@@ -330,11 +466,13 @@ export function RelatoriosModal({
         const todayTime = new Date().setHours(0, 0, 0, 0);
         const in90Days = todayTime + 90 * 24 * 60 * 60 * 1000;
 
-        // Pre-convert filter dates to timestamps once per memo update
-        const hStart = deferredFilters.hireDateStart?.getTime();
-        const hEnd = deferredFilters.hireDateEnd?.getTime();
-        const tStart = deferredFilters.termDateStart?.getTime();
-        const tEnd = deferredFilters.termDateEnd?.getTime();
+        // Pre-convert filter dates to timestamps once per memo update.
+        // O DatePicker mantém a hora atual na data escolhida; sem normalizar,
+        // admissões/rescisões do próprio dia inicial ficariam de fora do filtro.
+        const hStart = deferredFilters.hireDateStart ? new Date(deferredFilters.hireDateStart).setHours(0, 0, 0, 0) : undefined;
+        const hEnd = deferredFilters.hireDateEnd ? new Date(deferredFilters.hireDateEnd).setHours(23, 59, 59, 999) : undefined;
+        const tStart = deferredFilters.termDateStart ? new Date(deferredFilters.termDateStart).setHours(0, 0, 0, 0) : undefined;
+        const tEnd = deferredFilters.termDateEnd ? new Date(deferredFilters.termDateEnd).setHours(23, 59, 59, 999) : undefined;
 
         return processedEmployees.filter(emp => {
             // Status Filter
@@ -366,25 +504,51 @@ export function RelatoriosModal({
                 if (deferredFilters.laudo === 'sem_laudo') return false;
             }
 
-            // Company Filter
+            // Company Filter (insensível a maiúsculas, compara por sigla, nome ou ID)
             if (deferredFilters.company.length > 0) {
-                const cName = getCompanyLabel(emp);
-                if (!cName || !deferredFilters.company.includes(cName)) return false;
+                const empSigla = (emp.company?.sigla || '').trim().toUpperCase();
+                const empName = (emp.company?.name || emp.empresaNome || '').trim().toUpperCase();
+                const empCompId = emp.company?.id ? String(emp.company.id).trim().toUpperCase() : '';
+
+                const matches = deferredFilters.company.some(filterItem => {
+                    const f = (filterItem || '').trim().toUpperCase();
+                    if (!f) return false;
+                    return (
+                        (empCompId && f === empCompId) ||
+                        (empSigla && f === empSigla) ||
+                        (empName && f === empName) ||
+                        (empSigla && (f.includes(empSigla) || empSigla.includes(f))) ||
+                        (empName && (f.includes(empName) || empName.includes(f)))
+                    );
+                });
+                if (!matches) return false;
             }
 
-            // WorkPost Filter
+            // WorkPost Filter (insensível a maiúsculas)
             if (deferredFilters.workPost.length > 0) {
                 let wpName = typeof emp.workPost === 'string' ? emp.workPost : emp.workPost?.name;
                 if (!wpName && emp.department?.name) {
                     wpName = emp.department.name;
                 }
-                if (!wpName || !deferredFilters.workPost.includes(wpName)) return false;
+                const cleanWp = (wpName || '').trim().toUpperCase();
+                const matches = deferredFilters.workPost.some(filterItem => {
+                    const f = (filterItem || '').trim().toUpperCase();
+                    if (!f) return false;
+                    return f === cleanWp || cleanWp.includes(f) || f.includes(cleanWp);
+                });
+                if (!matches) return false;
             }
 
-            // Position Filter
+            // Position Filter (insensível a maiúsculas)
             if (deferredFilters.position.length > 0) {
-                const posName = typeof emp.position === 'string' ? emp.position : emp.position?.name || '';
-                if (!posName || !deferredFilters.position.includes(posName)) return false;
+                const posName = (typeof emp.position === 'string' ? emp.position : emp.position?.name || '').trim().toUpperCase();
+                const posId = (typeof emp.position === 'object' && emp.position?.id) ? String(emp.position.id).trim().toUpperCase() : '';
+                const matches = deferredFilters.position.some(filterItem => {
+                    const f = (filterItem || '').trim().toUpperCase();
+                    if (!f) return false;
+                    return f === posName || (posId && posId === f) || posName.includes(f) || f.includes(posName);
+                });
+                if (!matches) return false;
             }
 
             // Gender Filter
@@ -578,16 +742,20 @@ export function RelatoriosModal({
                 if (columnsToUse.includes('escalaTrabalho')) row['Escala'] = emp.escalaTrabalho || '';
                 if (columnsToUse.includes('horarioTrabalho')) row['Horário'] = emp.horarioTrabalho || '';
                 if (columnsToUse.includes('bankAccount')) {
-                    const bName = emp.banco || emp.bankName || emp.bancoNome || '';
-                    const ag = emp.agencia || emp.bankAgency || '';
-                    const cc = emp.contaCorrente || emp.conta || '';
-                    const dig = emp.contaDigito || '';
+                    // O backend devolve os dados bancários aninhados em bankData
+                    // (EmployeeDTO.bankInfo). Campos "flat" vêm vazios do /export-full.
+                    const bank = mapBankDataFromApi(emp);
+                    const bName = bank.bank || emp.banco || emp.bankName || emp.bancoNome || '';
+                    const ag = bank.agency || emp.agencia || emp.bankAgency || '';
+                    const cc = bank.account || emp.contaCorrente || emp.conta || '';
+                    const dig = bank.accountDigit || emp.contaDigito || '';
                     const fullAccount = cc ? (dig ? `${cc}-${dig}` : cc) : '';
                     row['Conta Bancária'] = [bName, ag ? `Ag: ${ag}` : '', fullAccount ? `Cc: ${fullAccount}` : ''].filter(Boolean).join(' | ') || (emp.dadosBancarios || '');
                 }
                 if (columnsToUse.includes('pixKey')) {
-                    const key = emp.pixKey || emp.chavePix || '';
-                    const type = emp.accountType || emp.tipoChavePix || '';
+                    const bank = mapBankDataFromApi(emp);
+                    const key = bank.chavePix || emp.pixKey || emp.chavePix || '';
+                    const type = emp.tipoChavePix || '';
                     row['Chave PIX'] = type ? `${type}: ${key}` : key;
                 }
 
@@ -766,14 +934,23 @@ export function RelatoriosModal({
     /** Cabeçalho do PDF: uma empresa → logo dessa empresa; várias ou nenhuma filtro → padrão do backend (ex.: VIG) */
     const resolvePdfCompanyId = (): string | undefined => {
         if (companyFilters.length !== 1) return undefined;
-        const label = companyFilters[0];
+        const label = companyFilters[0].trim();
         if (filterCompanies?.length) {
             const fromList = filterCompanies.find(
-                c => (c.sigla || c.name || '') === label
+                c => String(c.id) === label ||
+                     (c.sigla && c.sigla.toUpperCase() === label.toUpperCase()) ||
+                     (c.name && c.name.toUpperCase() === label.toUpperCase()) ||
+                     ((c.sigla || c.name || '') === label)
             );
             if (fromList?.id) return String(fromList.id);
         }
-        const emp = allEmployees.find(e => getCompanyLabel(e) === label);
+        const sourceList = allEmployees.length > 0 ? allEmployees : employees;
+        const emp = sourceList.find(e => {
+            const sigla = (e.company?.sigla || '').toUpperCase();
+            const name = (e.company?.name || e.empresaNome || '').toUpperCase();
+            const l = label.toUpperCase();
+            return sigla === l || name === l || (e.company?.id && String(e.company.id) === label);
+        });
         const id = emp?.company?.id;
         return id ? String(id) : undefined;
     };

@@ -48,21 +48,23 @@ public class StockRequisitionAnalyticsService {
     private final StockRequisitionRepository stockRequisitionRepository;
     private final CompanyRepository companyRepository;
 
-    private static final DeviceRgb DARK_NAVY = new DeviceRgb(15, 23, 42);     // #0f172a
-    private static final DeviceRgb BRAND_RED = new DeviceRgb(220, 38, 38);    // #dc2626
-    private static final DeviceRgb TEXT_MUTED = new DeviceRgb(100, 116, 139);  // #64748b
-    private static final DeviceRgb BG_ALT = new DeviceRgb(248, 250, 252);      // #f8fafc
+    private static final DeviceRgb DARK_NAVY = new DeviceRgb(15, 23, 42); // #0f172a
+    private static final DeviceRgb BRAND_RED = new DeviceRgb(220, 38, 38); // #dc2626
+    private static final DeviceRgb TEXT_MUTED = new DeviceRgb(100, 116, 139); // #64748b
+    private static final DeviceRgb BG_ALT = new DeviceRgb(248, 250, 252); // #f8fafc
     private static final DeviceRgb BORDER_LIGHT = new DeviceRgb(226, 232, 240);// #e2e8f0
 
     /**
-     * Calcula as métricas do dashboard e os dados analíticos de requisições de estoque,
+     * Calcula as métricas do dashboard e os dados analíticos de requisições de
+     * estoque,
      * incluindo o ciclo e tempo de uso de EPIs.
      */
     @Transactional(readOnly = true)
     public StockRequisitionAnalyticsDTO getAnalytics(StockRequisitionAnalyticsFilterDTO filter) {
         log.info("📊 Calculando indicadores analíticos de requisições de estoque...");
 
-        // 1. Carrega todas as requisições em ordem cronológica crescente para cálculo exato do tempo de uso
+        // 1. Carrega todas as requisições em ordem cronológica crescente para cálculo
+        // exato do tempo de uso
         List<StockRequisition> allAsc = stockRequisitionRepository.findAllWithFullDetailsAsc();
 
         // 2. Mapeamento histórico de entregas anteriores por funcionário e item
@@ -84,7 +86,8 @@ public class StockRequisitionAnalyticsService {
                 reqDate = LocalDateTime.now();
             }
 
-            Map<UUID, LineUsageHistory> lineMap = requisitionLineUsageMap.computeIfAbsent(r.getId(), k -> new HashMap<>());
+            Map<UUID, LineUsageHistory> lineMap = requisitionLineUsageMap.computeIfAbsent(r.getId(),
+                    k -> new HashMap<>());
 
             if (r.getLines() != null) {
                 for (StockRequisitionLine line : r.getLines()) {
@@ -118,7 +121,8 @@ public class StockRequisitionAnalyticsService {
                     lineMap.put(itemId, new LineUsageHistory(daysSince, prevDate, usageText, isEpi));
 
                     // Atualiza o histórico apenas se for aprovada ou entregue
-                    if (r.getStatus() == StockRequisitionStatus.APPROVED || r.getStatus() == StockRequisitionStatus.DELIVERED) {
+                    if (r.getStatus() == StockRequisitionStatus.APPROVED
+                            || r.getStatus() == StockRequisitionStatus.DELIVERED) {
                         lastItemDeliveryMap.put(key, reqDate);
                     }
                 }
@@ -132,17 +136,22 @@ public class StockRequisitionAnalyticsService {
         List<StockRequisition> filtered = allAsc.stream()
                 .filter(r -> {
                     LocalDateTime d = r.getDeliveredAt() != null ? r.getDeliveredAt() : r.getCreatedAt();
-                    if (d == null) return false;
-                    if (range.start != null && d.isBefore(range.start)) return false;
-                    if (range.end != null && d.isAfter(range.end)) return false;
+                    if (d == null)
+                        return false;
+                    if (range.start != null && d.isBefore(range.start))
+                        return false;
+                    if (range.end != null && d.isAfter(range.end))
+                        return false;
 
                     Employee emp = r.getEmployee();
                     if (filter.getEmployeeId() != null) {
-                        if (emp == null || !filter.getEmployeeId().equals(emp.getId())) return false;
+                        if (emp == null || !filter.getEmployeeId().equals(emp.getId()))
+                            return false;
                     }
 
                     if (filter.getCompanyId() != null) {
-                        if (emp == null || emp.getCompany() == null || !filter.getCompanyId().equals(emp.getCompany().getId())) {
+                        if (emp == null || emp.getCompany() == null
+                                || !filter.getCompanyId().equals(emp.getCompany().getId())) {
                             return false;
                         }
                     }
@@ -154,13 +163,15 @@ public class StockRequisitionAnalyticsService {
                     }
 
                     if (filter.getDepartmentId() != null) {
-                        if (emp == null || emp.getDepartment() == null || !filter.getDepartmentId().equals(emp.getDepartment().getId())) {
+                        if (emp == null || emp.getDepartment() == null
+                                || !filter.getDepartmentId().equals(emp.getDepartment().getId())) {
                             return false;
                         }
                     }
 
                     if (filter.getRequestedByUserId() != null) {
-                        if (r.getRequestedByUser() == null || !filter.getRequestedByUserId().equals(r.getRequestedByUser().getId())) {
+                        if (r.getRequestedByUser() == null
+                                || !filter.getRequestedByUserId().equals(r.getRequestedByUser().getId())) {
                             return false;
                         }
                     }
@@ -168,18 +179,23 @@ public class StockRequisitionAnalyticsService {
                     if (Boolean.TRUE.equals(filter.getOnlyEpi())) {
                         boolean hasEpi = r.getLines() != null && r.getLines().stream()
                                 .anyMatch(l -> l.getStockItem() != null && isItemEpi(l.getStockItem()));
-                        if (!hasEpi) return false;
+                        if (!hasEpi)
+                            return false;
                     }
 
                     if (filter.getSearch() != null && !filter.getSearch().isBlank()) {
                         String term = filter.getSearch().trim().toLowerCase();
-                        boolean matchNum = r.getRequisitionNumber() != null && r.getRequisitionNumber().toLowerCase().contains(term);
-                        boolean matchEmp = emp != null && emp.getName() != null && emp.getName().toLowerCase().contains(term);
+                        boolean matchNum = r.getRequisitionNumber() != null
+                                && r.getRequisitionNumber().toLowerCase().contains(term);
+                        boolean matchEmp = emp != null && emp.getName() != null
+                                && emp.getName().toLowerCase().contains(term);
                         boolean matchReq = r.getRequestedByUser() != null && r.getRequestedByUser().getName() != null
                                 && r.getRequestedByUser().getName().toLowerCase().contains(term);
-                        boolean matchSec = r.getEmployeeWorkSector() != null && r.getEmployeeWorkSector().toLowerCase().contains(term);
-                        boolean matchItem = r.getLines() != null && r.getLines().stream().anyMatch(l ->
-                                l.getStockItem() != null && l.getStockItem().getFullName().toLowerCase().contains(term));
+                        boolean matchSec = r.getEmployeeWorkSector() != null
+                                && r.getEmployeeWorkSector().toLowerCase().contains(term);
+                        boolean matchItem = r.getLines() != null
+                                && r.getLines().stream().anyMatch(l -> l.getStockItem() != null
+                                        && l.getStockItem().getFullName().toLowerCase().contains(term));
                         if (!matchNum && !matchEmp && !matchReq && !matchSec && !matchItem) {
                             return false;
                         }
@@ -213,9 +229,12 @@ public class StockRequisitionAnalyticsService {
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("MM/yyyy");
 
         for (StockRequisition r : filtered) {
-            if (r.getStatus() == StockRequisitionStatus.PENDING) pending++;
-            else if (r.getStatus() == StockRequisitionStatus.APPROVED) approved++;
-            else if (r.getStatus() == StockRequisitionStatus.DELIVERED) delivered++;
+            if (r.getStatus() == StockRequisitionStatus.PENDING)
+                pending++;
+            else if (r.getStatus() == StockRequisitionStatus.APPROVED)
+                approved++;
+            else if (r.getStatus() == StockRequisitionStatus.DELIVERED)
+                delivered++;
 
             Employee emp = r.getEmployee();
             if (emp != null && emp.getId() != null) {
@@ -225,7 +244,8 @@ public class StockRequisitionAnalyticsService {
             LocalDateTime rDate = r.getDeliveredAt() != null ? r.getDeliveredAt() : r.getCreatedAt();
             String periodKey = formatPeriodKey(rDate, filter.getPeriodType(), dayFormatter, monthFormatter);
 
-            Map<UUID, LineUsageHistory> lineHistMap = requisitionLineUsageMap.getOrDefault(r.getId(), Collections.emptyMap());
+            Map<UUID, LineUsageHistory> lineHistMap = requisitionLineUsageMap.getOrDefault(r.getId(),
+                    Collections.emptyMap());
 
             List<LineItemDetailDTO> lineDtos = new ArrayList<>();
             List<String> summaryParts = new ArrayList<>();
@@ -235,7 +255,8 @@ public class StockRequisitionAnalyticsService {
             if (r.getLines() != null) {
                 for (StockRequisitionLine line : r.getLines()) {
                     StockItem item = line.getStockItem();
-                    if (item == null) continue;
+                    if (item == null)
+                        continue;
 
                     int qty = line.getQuantity() != null && line.getQuantity() > 0 ? line.getQuantity() : 1;
                     reqTotalQty += qty;
@@ -299,7 +320,8 @@ public class StockRequisitionAnalyticsService {
             secDto.setTotalQuantity(secDto.getTotalQuantity() + reqTotalQty);
 
             // Agrupamento por Empresa / Filial
-            String companyName = emp != null && emp.getCompany() != null ? emp.getCompany().getName() : "Empresa Padrão";
+            String companyName = emp != null && emp.getCompany() != null ? emp.getCompany().getName()
+                    : "Empresa Padrão";
             String unitName = emp != null && emp.getUnit() != null ? emp.getUnit().getName() : "Matriz / Operacional";
             String compKey = companyName + " - " + unitName;
             CompanyConsumptionDTO compDto = companyMap.computeIfAbsent(compKey, k -> CompanyConsumptionDTO.builder()
@@ -335,7 +357,8 @@ public class StockRequisitionAnalyticsService {
                     .workSector(sectorName)
                     .requestedByName(r.getRequestedByUser() != null ? r.getRequestedByUser().getName() : "—")
                     .deliveredByName(r.getDeliveredByUser() != null ? r.getDeliveredByUser().getName() : "Almoxarifado")
-                    .movementReason(r.getMovementReason() != null ? r.getMovementReason().getDescription() : "Saída Almoxarifado")
+                    .movementReason(r.getMovementReason() != null ? r.getMovementReason().getDescription()
+                            : "Saída Almoxarifado")
                     .totalQuantity(reqTotalQty)
                     .items(lineDtos)
                     .summaryItemsText(String.join(", ", summaryParts))
@@ -428,10 +451,12 @@ public class StockRequisitionAnalyticsService {
             titleCell.setCellStyle(titleStyle);
 
             Row infoRow = sheet1.createRow(rIdx++);
-            infoRow.createCell(0).setCellValue("Gerado em: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"))
-                    + " | Total de Requisições: " + data.getSummary().getTotalRequisitions()
-                    + " | Total de Itens: " + data.getSummary().getTotalItemsDelivered()
-                    + " | Colaboradores Atendidos: " + data.getSummary().getDistinctEmployeesCount());
+            infoRow.createCell(0)
+                    .setCellValue("Gerado em: "
+                            + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"))
+                            + " | Total de Requisições: " + data.getSummary().getTotalRequisitions()
+                            + " | Total de Itens: " + data.getSummary().getTotalItemsDelivered()
+                            + " | Colaboradores Atendidos: " + data.getSummary().getDistinctEmployeesCount());
 
             rIdx++; // Linha em branco
 
@@ -482,7 +507,8 @@ public class StockRequisitionAnalyticsService {
 
             r2Idx++; // Blank
 
-            String[] h2 = {"Código", "Item / Material", "Categoria", "CA", "Qtd Requisitada", "Estoque Atual", "Estoque Mínimo", "Status"};
+            String[] h2 = { "Código", "Item / Material", "Categoria", "CA", "Qtd Requisitada", "Estoque Atual",
+                    "Estoque Mínimo", "Status" };
             Row h2Row = sheet2.createRow(r2Idx++);
             for (int i = 0; i < h2.length; i++) {
                 org.apache.poi.ss.usermodel.Cell c = h2Row.createCell(i);
@@ -529,15 +555,17 @@ public class StockRequisitionAnalyticsService {
         Company company = resolveCompany(filter.getCompanyId());
 
         // 1. Cabeçalho Executivo
-        Table headerTable = new Table(UnitValue.createPercentArray(new float[]{65f, 35f})).useAllAvailableWidth();
+        Table headerTable = new Table(UnitValue.createPercentArray(new float[] { 65f, 35f })).useAllAvailableWidth();
         headerTable.setBackgroundColor(DARK_NAVY).setPadding(6f);
 
-        Cell leftCell = new Cell().setBorder(Border.NO_BORDER).setPadding(4f).setVerticalAlignment(VerticalAlignment.MIDDLE);
+        Cell leftCell = new Cell().setBorder(Border.NO_BORDER).setPadding(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE);
         Image logoImg = loadCompanyLogoImage(company);
-        String compName = company != null && company.getName() != null ? company.getName().toUpperCase() : "PROMOVER GESTÃO INTEGRADA";
+        String compName = company != null && company.getName() != null ? company.getName().toUpperCase()
+                : "PROMOVER GESTÃO INTEGRADA";
 
         if (logoImg != null) {
-            Table compBox = new Table(UnitValue.createPercentArray(new float[]{12f, 88f})).useAllAvailableWidth();
+            Table compBox = new Table(UnitValue.createPercentArray(new float[] { 12f, 88f })).useAllAvailableWidth();
             compBox.setBorder(Border.NO_BORDER);
 
             Cell logoCell = new Cell()
@@ -547,34 +575,47 @@ public class StockRequisitionAnalyticsService {
                     .setVerticalAlignment(VerticalAlignment.MIDDLE)
                     .add(logoImg);
 
-            Cell infoCell = new Cell().setBorder(Border.NO_BORDER).setVerticalAlignment(VerticalAlignment.MIDDLE).setPaddingLeft(8f);
-            infoCell.add(new Paragraph(compName).setFontSize(10.5f).setBold().setFontColor(new DeviceRgb(255, 255, 255)).setMarginBottom(1f));
-            infoCell.add(new Paragraph("RELATÓRIO GERENCIAL DE CONSUMO E REQUISIÇÕES DO ALMOXARIFADO").setFontSize(8f).setFontColor(new DeviceRgb(254, 240, 138)));
+            Cell infoCell = new Cell().setBorder(Border.NO_BORDER).setVerticalAlignment(VerticalAlignment.MIDDLE)
+                    .setPaddingLeft(8f);
+            infoCell.add(new Paragraph(compName).setFontSize(10.5f).setBold().setFontColor(new DeviceRgb(255, 255, 255))
+                    .setMarginBottom(1f));
+            infoCell.add(new Paragraph("RELATÓRIO GERENCIAL DE CONSUMO E REQUISIÇÕES DO ALMOXARIFADO").setFontSize(8f)
+                    .setFontColor(new DeviceRgb(254, 240, 138)));
 
             compBox.addCell(logoCell);
             compBox.addCell(infoCell);
             leftCell.add(compBox);
         } else {
             leftCell.add(new Paragraph(compName).setFontSize(11f).setBold().setFontColor(new DeviceRgb(255, 255, 255)));
-            leftCell.add(new Paragraph("RELATÓRIO GERENCIAL DE CONSUMO E REQUISIÇÕES DO ALMOXARIFADO").setFontSize(8.5f).setFontColor(new DeviceRgb(254, 240, 138)));
+            leftCell.add(new Paragraph("RELATÓRIO GERENCIAL DE CONSUMO E REQUISIÇÕES DO ALMOXARIFADO").setFontSize(8.5f)
+                    .setFontColor(new DeviceRgb(254, 240, 138)));
         }
         headerTable.addCell(leftCell);
 
-        Cell rightCell = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPadding(6f).setVerticalAlignment(VerticalAlignment.MIDDLE);
-        rightCell.add(new Paragraph("PAINEL DE AUDITORIA & REPOSIÇÃO").setFontSize(9f).setBold().setFontColor(BRAND_RED));
-        rightCell.add(new Paragraph("Emissão: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))).setFontSize(7.5f).setFontColor(new DeviceRgb(203, 213, 225)));
+        Cell rightCell = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPadding(6f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE);
+        rightCell.add(
+                new Paragraph("PAINEL DE AUDITORIA & REPOSIÇÃO").setFontSize(9f).setBold().setFontColor(BRAND_RED));
+        rightCell.add(
+                new Paragraph("Emissão: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")))
+                        .setFontSize(7.5f).setFontColor(new DeviceRgb(203, 213, 225)));
         headerTable.addCell(rightCell);
         document.add(headerTable);
 
         // 2. Quadro de Indicadores (KPIs)
-        Table kpiTable = new Table(UnitValue.createPercentArray(new float[]{33.33f, 33.33f, 33.34f})).useAllAvailableWidth().setMarginTop(8f).setMarginBottom(8f);
-        kpiTable.addCell(createKpiCell("TOTAL DE REQUISIÇÕES", String.valueOf(data.getSummary().getTotalRequisitions())));
-        kpiTable.addCell(createKpiCell("UNIDADES ENTREGUES", String.valueOf(data.getSummary().getTotalItemsDelivered())));
-        kpiTable.addCell(createKpiCell("COLABORADORES ATENDIDOS", String.valueOf(data.getSummary().getDistinctEmployeesCount())));
+        Table kpiTable = new Table(UnitValue.createPercentArray(new float[] { 33.33f, 33.33f, 33.34f }))
+                .useAllAvailableWidth().setMarginTop(8f).setMarginBottom(8f);
+        kpiTable.addCell(
+                createKpiCell("TOTAL DE REQUISIÇÕES", String.valueOf(data.getSummary().getTotalRequisitions())));
+        kpiTable.addCell(
+                createKpiCell("UNIDADES ENTREGUES", String.valueOf(data.getSummary().getTotalItemsDelivered())));
+        kpiTable.addCell(createKpiCell("COLABORADORES ATENDIDOS",
+                String.valueOf(data.getSummary().getDistinctEmployeesCount())));
         document.add(kpiTable);
 
         // 3. Tabela Analítica de Consumo
-        Table table = new Table(UnitValue.createPercentArray(new float[]{14f, 10f, 20f, 17f, 15f, 24f})).useAllAvailableWidth();
+        Table table = new Table(UnitValue.createPercentArray(new float[] { 14f, 10f, 20f, 17f, 15f, 24f }))
+                .useAllAvailableWidth();
         table.addHeaderCell(createPdfHeaderCell("Nº Requisição", TextAlignment.CENTER));
         table.addHeaderCell(createPdfHeaderCell("Data", TextAlignment.CENTER));
         table.addHeaderCell(createPdfHeaderCell("Quem Pegou (Beneficiário)", TextAlignment.LEFT));
@@ -588,7 +629,8 @@ public class StockRequisitionAnalyticsService {
         for (DetailedRequisitionRowDTO row : data.getDetailedRows()) {
             boolean alt = (rIdx % 2 != 0);
             table.addCell(createPdfDataCell(row.getRequisitionNumber(), TextAlignment.CENTER, alt));
-            table.addCell(createPdfDataCell(row.getDate() != null ? row.getDate().format(dtf) : "—", TextAlignment.CENTER, alt));
+            table.addCell(createPdfDataCell(row.getDate() != null ? row.getDate().format(dtf) : "—",
+                    TextAlignment.CENTER, alt));
             table.addCell(createPdfDataCell(row.getEmployeeName(), TextAlignment.LEFT, alt));
             table.addCell(createPdfDataCell(row.getWorkSector(), TextAlignment.LEFT, alt));
             table.addCell(createPdfDataCell(row.getRequestedByName(), TextAlignment.LEFT, alt));
@@ -627,7 +669,8 @@ public class StockRequisitionAnalyticsService {
     }
 
     private boolean isItemEpi(StockItem item) {
-        if (item == null) return false;
+        if (item == null)
+            return false;
         if (item.getCategory() == StockCategory.EPI) {
             return true;
         }
@@ -638,7 +681,8 @@ public class StockRequisitionAnalyticsService {
     }
 
     private String resolveStatusLabel(StockRequisitionStatus status) {
-        if (status == null) return "Pendente";
+        if (status == null)
+            return "Pendente";
         return switch (status) {
             case APPROVED -> "Aprovada";
             case DELIVERED -> "Entregue";
@@ -647,8 +691,10 @@ public class StockRequisitionAnalyticsService {
         };
     }
 
-    private String formatPeriodKey(LocalDateTime d, String periodType, DateTimeFormatter dayFormatter, DateTimeFormatter monthFormatter) {
-        if (d == null) return "Outros";
+    private String formatPeriodKey(LocalDateTime d, String periodType, DateTimeFormatter dayFormatter,
+            DateTimeFormatter monthFormatter) {
+        if (d == null)
+            return "Outros";
         if ("MONTHLY".equalsIgnoreCase(periodType)) {
             return d.format(monthFormatter);
         }
@@ -684,8 +730,10 @@ public class StockRequisitionAnalyticsService {
         }
         try {
             List<Company> list = companyRepository.findByStatus(Company.CompanyStatus.ACTIVE);
-            if (!list.isEmpty()) return list.get(0);
-        } catch (Exception ignored) {}
+            if (!list.isEmpty())
+                return list.get(0);
+        } catch (Exception ignored) {
+        }
         return null;
     }
 
@@ -709,7 +757,7 @@ public class StockRequisitionAnalyticsService {
                             .replace("/uploads/companies/logos/", "")
                             .replace("uploads/companies/logos/", "");
 
-                    java.nio.file.Path[] uploadCandidates = new java.nio.file.Path[]{
+                    java.nio.file.Path[] uploadCandidates = new java.nio.file.Path[] {
                             java.nio.file.Paths.get(logoUrl),
                             java.nio.file.Paths.get("backend", "uploads", "companies", "logos", clean),
                             java.nio.file.Paths.get("uploads", "companies", "logos", clean),
@@ -730,7 +778,7 @@ public class StockRequisitionAnalyticsService {
             }
 
             if (imageData == null) {
-                String[] classpathResources = new String[]{
+                String[] classpathResources = new String[] {
                         "static/certificates/nr06/promover-logo.png",
                         "static/email-marketing/promover-logomarca.png",
                         "static/email-marketing/promover-logo.png"
@@ -738,7 +786,8 @@ public class StockRequisitionAnalyticsService {
 
                 for (String cpRes : classpathResources) {
                     try {
-                        org.springframework.core.io.ClassPathResource cpr = new org.springframework.core.io.ClassPathResource(cpRes);
+                        org.springframework.core.io.ClassPathResource cpr = new org.springframework.core.io.ClassPathResource(
+                                cpRes);
                         if (cpr.exists()) {
                             try (java.io.InputStream is = cpr.getInputStream()) {
                                 byte[] bytes = is.readAllBytes();
@@ -754,9 +803,11 @@ public class StockRequisitionAnalyticsService {
             }
 
             if (imageData == null) {
-                java.nio.file.Path[] fileCandidates = new java.nio.file.Path[]{
-                        java.nio.file.Paths.get("c:/dev/secured-guard/backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
-                        java.nio.file.Paths.get("backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
+                java.nio.file.Path[] fileCandidates = new java.nio.file.Path[] {
+                        java.nio.file.Paths.get(
+                                "c:/dev/secured-guard/backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
+                        java.nio.file.Paths
+                                .get("backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
                         java.nio.file.Paths.get("src/main/resources/static/certificates/nr06/promover-logo.png"),
                         java.nio.file.Paths.get("c:/dev/secured-guard/frontend/public/promover-logo.png"),
                         java.nio.file.Paths.get("frontend/public/promover-logo.png"),
@@ -787,7 +838,9 @@ public class StockRequisitionAnalyticsService {
         return null;
     }
 
-    private record DateRange(LocalDateTime start, LocalDateTime end) {}
+    private record DateRange(LocalDateTime start, LocalDateTime end) {
+    }
 
-    private record LineUsageHistory(Integer daysSince, LocalDateTime prevDate, String usageText, boolean isEpi) {}
+    private record LineUsageHistory(Integer daysSince, LocalDateTime prevDate, String usageText, boolean isEpi) {
+    }
 }

@@ -4,8 +4,13 @@ import { isDebugMode } from '@/config/environment';
 /** Papéis com acesso irrestrito a módulos, rotas e permissões no frontend */
 export const FULL_ACCESS_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMINISTRADOR'];
 
-export const hasFullSystemAccess = (role: string | undefined | null): boolean => {
-  const normalized = (role ?? '').replace(/^ROLE_/, '').toUpperCase();
+export const hasFullSystemAccess = (role: unknown): boolean => {
+  // Aceita string, array de roles ou qualquer valor inesperado (ex.: objeto user)
+  // sem quebrar a aplicação caso um chamador passe o usuário inteiro por engano.
+  if (Array.isArray(role)) {
+    return role.some(r => hasFullSystemAccess(r));
+  }
+  const normalized = (typeof role === 'string' ? role : '').replace(/^ROLE_/, '').toUpperCase();
   return FULL_ACCESS_ROLES.includes(normalized as UserRole);
 };
 

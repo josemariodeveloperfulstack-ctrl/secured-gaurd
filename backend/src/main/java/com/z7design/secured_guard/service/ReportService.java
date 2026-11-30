@@ -106,12 +106,11 @@ public class ReportService {
             if (employees.isEmpty()) {
                 document.add(new Paragraph("Nenhum funcionário encontrado.").setTextAlignment(TextAlignment.CENTER));
             } else {
-                // Colunas: Nome (30%), CPF (15%), Cargo (20%), Depto (15%), Status (10%),
-                // Admissão (10%)
-                Table table = new Table(UnitValue.createPercentArray(new float[] { 30, 15, 20, 15, 10, 10 }))
+                // Colunas: Nome, CPF, Cargo, Depto, Status, Admissão, Conta Bancária e Chave PIX
+                Table table = new Table(UnitValue.createPercentArray(new float[] { 20, 12, 14, 12, 8, 10, 14, 10 }))
                         .setWidth(UnitValue.createPercentValue(100));
 
-                String[] headers = { "Nome", "CPF", "Cargo", "Departamento", "Status", "Admissão" };
+                String[] headers = { "Nome", "CPF", "Cargo", "Departamento", "Status", "Admissão", "Conta Bancária", "Chave PIX" };
                 for (String h : headers) {
                     table.addHeaderCell(
                             new Paragraph(h).setBold().setFontSize(8).setTextAlignment(TextAlignment.CENTER));
@@ -140,6 +139,9 @@ public class ReportService {
                     table.addCell(
                             new Paragraph(e.getHireDate() != null ? e.getHireDate().format(dateFmt) : "")
                                     .setFontSize(8).setTextAlignment(TextAlignment.CENTER));
+
+                    table.addCell(new Paragraph(formatBankAccount(e)).setFontSize(8));
+                    table.addCell(new Paragraph(e.getPixKey() != null ? e.getPixKey() : "").setFontSize(8));
                 }
 
                 document.add(table);
@@ -155,6 +157,27 @@ public class ReportService {
             log.error("Erro ao gerar relatório iText de funcionários", e);
             throw new ReportGenerationException("Erro ao gerar relatório de funcionários", e);
         }
+    }
+
+    /** Dados bancários no mesmo formato usado pelo relatório detalhado de funcionários. */
+    private String formatBankAccount(Employee e) {
+        if (e == null) return "";
+        StringBuilder sb = new StringBuilder();
+        if (e.getBanco() != null && !e.getBanco().isBlank()) {
+            sb.append(e.getBanco());
+        }
+        if (e.getAgencia() != null && !e.getAgencia().isBlank()) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append("Ag: ").append(e.getAgencia());
+        }
+        if (e.getContaCorrente() != null && !e.getContaCorrente().isBlank()) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append("Cc: ").append(e.getContaCorrente());
+            if (e.getContaDigito() != null && !e.getContaDigito().isBlank()) {
+                sb.append("-").append(e.getContaDigito());
+            }
+        }
+        return sb.toString();
     }
 
     /**

@@ -51,27 +51,6 @@ export function DatePicker({
         dropdownMode="select"
         scrollableYearDropdown
         yearDropdownItemNumber={60}
-        onYearChange={(newYearDate: Date) => {
-          const current = date ? new Date(date) : new Date();
-          const targetDay = current.getDate();
-          const targetMonth = current.getMonth();
-          const year = newYearDate.getFullYear();
-          // Ajusta respeitando o último dia do mês se necessário
-          const daysInMonth = new Date(year, targetMonth + 1, 0).getDate();
-          const finalDay = Math.min(targetDay, daysInMonth);
-          const updatedDate = new Date(year, targetMonth, finalDay, current.getHours(), current.getMinutes(), current.getSeconds());
-          handleDateChange(updatedDate);
-        }}
-        onMonthChange={(newMonthDate: Date) => {
-          const current = date ? new Date(date) : new Date();
-          const targetDay = current.getDate();
-          const targetYear = newMonthDate.getFullYear();
-          const targetMonth = newMonthDate.getMonth();
-          const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-          const finalDay = Math.min(targetDay, daysInMonth);
-          const updatedDate = new Date(targetYear, targetMonth, finalDay, current.getHours(), current.getMinutes(), current.getSeconds());
-          handleDateChange(updatedDate);
-        }}
         popperPlacement="bottom-start"
         popperClassName="!z-[10150]"
         minDate={minDate}

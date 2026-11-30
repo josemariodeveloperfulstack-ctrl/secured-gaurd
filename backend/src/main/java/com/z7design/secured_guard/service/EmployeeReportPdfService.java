@@ -47,7 +47,7 @@ public class EmployeeReportPdfService {
     private final CompanyRepository companyRepository;
     private final StandardReportLayoutService standardReportLayoutService;
 
-    private static final List<String> DEFAULT_COLUMNS = List.of("name", "registrationNumber", "position", "workPost", "company", "status");
+    private static final List<String> DEFAULT_COLUMNS = List.of("name", "registrationNumber", "position", "workPost", "company", "status", "bankAccount", "pixKey");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     @Transactional(readOnly = true)

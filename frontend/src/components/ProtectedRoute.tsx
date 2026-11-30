@@ -18,8 +18,8 @@ interface ProtectedRouteProps {
   allowWithoutFirstAccess?: boolean; // Permite acesso mesmo sem completar primeiro acesso (para a própria página de primeiro acesso)
 }
 
-const normalizeRole = (role: string | undefined): UserRole =>
-  ((role ?? '').replace(/^ROLE_/, '')) as UserRole;
+const normalizeRole = (role: unknown): UserRole =>
+  ((typeof role === 'string' ? role : '').replace(/^ROLE_/, '')) as UserRole;
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
@@ -49,7 +49,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   debugLog('🔒 ProtectedRoute: Usuário autenticado:', user.name, 'Role:', user.role);
 
   const currentRole = normalizeRole(user.role);
-  const isSuper = hasFullSystemAccess(user) || currentRole === 'SUPER_ADMIN' || user.roles?.some(r => normalizeRole(r) === 'SUPER_ADMIN');
+  const isSuper = hasFullSystemAccess(user.role) || currentRole === 'SUPER_ADMIN' || user.roles?.some(r => normalizeRole(r) === 'SUPER_ADMIN');
 
   // Verificar se o usuário precisa completar o primeiro acesso
   // Exceto se for super admin, se estiver na própria página de primeiro acesso ou se allowWithoutFirstAccess for true
