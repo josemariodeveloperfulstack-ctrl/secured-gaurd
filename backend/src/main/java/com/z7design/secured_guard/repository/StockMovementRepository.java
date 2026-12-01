@@ -47,6 +47,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
            "LEFT JOIN FETCH sm.unit " +
            "LEFT JOIN FETCH sm.employee e " +
            "LEFT JOIN FETCH sm.user u " +
+           "WHERE (e IS NULL OR COALESCE(e.deleted, false) = false) " +
            "ORDER BY sm.movementDate DESC")
     List<StockMovement> findRecentMovements(Pageable pageable);
 

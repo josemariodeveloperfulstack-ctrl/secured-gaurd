@@ -130,7 +130,8 @@ public class EmployeeService {
             java.time.LocalDate terminationDateTo, String sector) {
         String order = orderClauseForBasicData(sortBy, sortDir);
         // Não usar "(? IS NULL OR col = ?)" com :status nulo — o PostgreSQL não infere o tipo do parâmetro (42P18).
-        StringBuilder sql = new StringBuilder(BASIC_DATA_SELECT).append(BASIC_DATA_JOINS).append("WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder(BASIC_DATA_SELECT).append(BASIC_DATA_JOINS)
+                .append("WHERE COALESCE(e.deleted, false) = false ");
         boolean hasSearch = searchTerm != null && !searchTerm.trim().isEmpty();
         if (hasSearch) {
             sql.append("AND (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) ")
@@ -875,31 +876,126 @@ public class EmployeeService {
     @Transactional
     @CacheEvict(value = { "employees", "employees-by-company", "dashboard-summary" }, allEntries = true)
     public void bulkDelete(List<UUID> ids) {
+        bulkDelete(ids, null);
+    }
+
+    @Transactional
+    @CacheEvict(value = { "employees", "employees-by-company", "dashboard-summary" }, allEntries = true)
+    public void bulkDelete(List<UUID> ids, UUID deletedByUserId) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
         List<Employee> employees = new ArrayList<>(employeeRepository.findAllByIdIn(ids));
         for (Employee employee : employees) {
-            if (employee.getStatus() != EmploymentStatus.TERMINATED) {
-                throw new RuntimeException(
-                        "O funcionário " + employee.getName() + " não pode ser excluído pois não está demitido.");
-            }
+            softDeleteSingleEmployee(employee, deletedByUserId);
         }
-        entityManager.flush();
-        entityManager.clear();
-        for (Employee employee : employees) {
-            employeeHardDeleteService.purgeAndDelete(employee.getId());
-        }
+        employeeRepository.saveAll(employees);
     }
 
     @Transactional
     @CacheEvict(value = { "employees", "employees-by-company", "dashboard-summary" }, allEntries = true)
     public void delete(UUID id) {
+        delete(id, null);
+    }
+
+    @Transactional
+    @CacheEvict(value = { "employees", "employees-by-company", "dashboard-summary" }, allEntries = true)
+    public void delete(UUID id, UUID deletedByUserId) {
         Employee employee = findById(id);
-        if (employee.getStatus() != EmploymentStatus.TERMINATED) {
-            throw new RuntimeException("Apenas funcionários demitidos podem ser excluídos");
+        softDeleteSingleEmployee(employee, deletedByUserId);
+        employeeRepository.save(employee);
+    }
+
+    /**
+     * Exclusão lógica do funcionário:
+     * - Permite excluir sem exigir demissão prévia (assume desligamento se ainda estiver ativo).
+     * - Desaloca do posto de trabalho e cancela escalas futuras.
+     * - Inativa o usuário vinculado (impedindo login).
+     * - Mantém o registro e histórico preservados no banco, ocultando-o das listagens e módulos.
+     */
+    private void softDeleteSingleEmployee(Employee employee, UUID deletedByUserId) {
+        if (employee == null) {
+            return;
         }
-        // Remove/desvincula registros dependentes (EPI, ponto, escalas...) antes de excluir: evita 409
-        entityManager.flush();
-        entityManager.clear();
-        employeeHardDeleteService.purgeAndDelete(id);
+        LocalDate today = LocalDate.now();
+        EmploymentStatus prevStatus = employee.getStatus();
+        String prevWorkPostName = employee.getWorkPost() != null ? employee.getWorkPost().getName() : null;
+
+        if (employee.getTerminationDate() == null && employee.getDataRescisao() == null) {
+            employee.setTerminationDate(today);
+            employee.setDataRescisao(today);
+        } else if (employee.getTerminationDate() == null) {
+            employee.setTerminationDate(employee.getDataRescisao());
+        } else if (employee.getDataRescisao() == null) {
+            employee.setDataRescisao(employee.getTerminationDate());
+        }
+
+        if (employee.getTerminationReason() == null || employee.getTerminationReason().isBlank()) {
+            employee.setTerminationReason("Exclusão cadastral (desligado automaticamente na exclusão)");
+        }
+
+        employee.setStatus(EmploymentStatus.TERMINATED);
+        employee.setWorkPost(null);
+        employee.setQrCodeToken(null);
+        employee.setDeleted(true);
+        employee.setDeletedAt(LocalDateTime.now());
+        employee.setDeletedBy(deletedByUserId);
+        employee.setUpdatedAt(LocalDateTime.now());
+
+        // Encerrar período empregatício ativo no histórico
+        employmentPeriodService.closeActivePeriod(employee);
+
+        // Inativar usuário vinculado (por referência direta ou por CPF)
+        if (employee.getUser() != null) {
+            User linkedUser = employee.getUser();
+            linkedUser.setStatus(UserStatus.INACTIVE);
+            linkedUser.setActive(false);
+            userRepository.save(linkedUser);
+        }
+        String cpf = employee.getDocument() != null && !employee.getDocument().isBlank()
+                ? employee.getDocument()
+                : employee.getCpf();
+        if (cpf != null && !cpf.isBlank()) {
+            String normalizedCpf = cpf.replaceAll("[^0-9]", "");
+            Optional<User> userOpt = userRepository.findByUsername(normalizedCpf);
+            if (userOpt.isEmpty()) {
+                userOpt = userRepository.findByUsername(cpf);
+            }
+            userOpt.ifPresent(u -> {
+                u.setStatus(UserStatus.INACTIVE);
+                u.setActive(false);
+                userRepository.save(u);
+            });
+        }
+
+        // Cancelar atribuições de posto ativas/futuras a partir de hoje
+        try {
+            entityManager.createNativeQuery(
+                    "UPDATE work_post_assignments SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP "
+                            + "WHERE employee_id = :empId AND assignment_date >= :today AND status <> 'CANCELLED'")
+                    .setParameter("empId", employee.getId())
+                    .setParameter("today", today)
+                    .executeUpdate();
+        } catch (Exception ex) {
+            log.warn("Aviso ao cancelar atribuições futuras na exclusão lógica do funcionário {}: {}",
+                    employee.getId(), ex.getMessage());
+        }
+
+        // Registrar auditoria no histórico do funcionário (mantido no banco)
+        try {
+            String detail = "Status anterior: " + (prevStatus != null ? prevStatus.name() : "-")
+                    + (prevWorkPostName != null ? " | Posto desalocado: " + prevWorkPostName : "");
+            employeeChangeHistoryService.recordChange(
+                    employee.getId(),
+                    EmployeeChangeCategory.STATUS,
+                    "deleted",
+                    "Exclusão do cadastro",
+                    detail,
+                    "Excluído logicamente (histórico preservado no banco)",
+                    deletedByUserId);
+        } catch (Exception ex) {
+            log.warn("Aviso ao gravar histórico de exclusão lógica para {}: {}", employee.getId(), ex.getMessage());
+        }
     }
 
     /**
@@ -1193,6 +1289,7 @@ public class EmployeeService {
     // O cache será aplicado apenas nos métodos que retornam DTOs
     public Employee findById(UUID id) {
         Employee employee = employeeRepository.findById(id)
+                .filter(e -> !Boolean.TRUE.equals(e.getDeleted()))
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
 
         // Forçar inicialização de relacionamentos LAZY para evitar
@@ -1464,12 +1561,13 @@ public class EmployeeService {
     }
 
     public long count() {
-        return employeeRepository.count();
+        return employeeRepository.countNotDeleted();
     }
 
     private void appendEmployeeListWhereClause(StringBuilder sql, String searchTerm, java.util.UUID companyId,
             String status, java.time.LocalDate hireDateFrom, java.time.LocalDate hireDateTo,
             java.time.LocalDate terminationDateFrom, java.time.LocalDate terminationDateTo, String sector) {
+        sql.append("AND COALESCE(e.deleted, false) = false ");
         boolean hasSearch = searchTerm != null && !searchTerm.trim().isEmpty();
         if (hasSearch) {
             sql.append("AND (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) ")
@@ -2948,8 +3046,9 @@ public class EmployeeService {
             }
 
             // PRIORIDADE 4: Buscar todos e normalizar manualmente (fallback)
-            List<Employee> allEmployees = employeeRepository.findAll();
+            List<Employee> allEmployees = new ArrayList<>(employeeRepository.findAllDistinct());
             employeeOpt = allEmployees.stream()
+                    .filter(e -> !Boolean.TRUE.equals(e.getDeleted()))
                     .filter(e -> e.getDocument() != null)
                     .filter(e -> e.getDocument().replaceAll("[^0-9]", "").equals(normalizedCpf))
                     .findFirst();

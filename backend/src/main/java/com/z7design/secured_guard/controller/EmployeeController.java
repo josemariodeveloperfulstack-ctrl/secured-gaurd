@@ -925,14 +925,19 @@ public class EmployeeController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Excluir funcionário", description = "Exclui um funcionário do sistema")
+    @Operation(summary = "Excluir funcionário", description = "Exclui logicamente um funcionário do sistema, preservando o histórico no banco")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Funcionário excluído com sucesso"),
             @ApiResponse(responseCode = "404", description = "Funcionário não encontrado"),
             @ApiResponse(responseCode = "403", description = "Acesso negado")
     })
     public ResponseEntity<Void> delete(@PathVariable String id) {
-        employeeService.delete(UUID.fromString(id));
+        UUID deletedByUserId = null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof User) {
+            deletedByUserId = ((User) auth.getPrincipal()).getId();
+        }
+        employeeService.delete(UUID.fromString(id), deletedByUserId);
         return ResponseEntity.noContent().build();
     }
 
@@ -966,11 +971,16 @@ public class EmployeeController {
     }
 
     @PostMapping("/bulk-delete")
-    @Operation(summary = "Excluir múltiplos funcionários", description = "Exclui vários funcionários em lote. Apenas funcionários demitidos podem ser excluídos.")
+    @Operation(summary = "Excluir múltiplos funcionários", description = "Exclui vários funcionários em lote (exclusão lógica preservando histórico no banco).")
     public ResponseEntity<Void> bulkDelete(@RequestBody Map<String, Object> request) {
+        UUID deletedByUserId = null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof User) {
+            deletedByUserId = ((User) auth.getPrincipal()).getId();
+        }
         List<String> ids = (List<String>) request.get("ids");
         List<UUID> uuids = ids.stream().map(UUID::fromString).toList();
-        employeeService.bulkDelete(uuids);
+        employeeService.bulkDelete(uuids, deletedByUserId);
         return ResponseEntity.noContent().build();
     }
 

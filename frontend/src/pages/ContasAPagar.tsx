@@ -63,6 +63,18 @@ const ContasAPagar: React.FC = () => {
   const [anoSelecionado, setAnoSelecionado] = useState<number>(new Date().getFullYear());
   const [mesSelecionado, setMesSelecionado] = useState<number>(new Date().getMonth() + 1);
   const [contasFiltradas, setContasFiltradas] = useState<ContaAPagar[]>([]);
+
+  // Anos disponíveis: sequência contínua de 2025 até 2030 (ou ano atual + 4), sem pular para anos inválidos como 2049
+  const anosDisponiveis = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const minYear = 2025;
+    const maxYear = Math.max(2030, currentYear + 4);
+    const years: number[] = [];
+    for (let y = minYear; y <= maxYear; y++) {
+      years.push(y);
+    }
+    return years;
+  }, []);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('TODOS');
   const [tipoFilter, setTipoFilter] = useState<string>('TODOS');
@@ -169,15 +181,20 @@ const ContasAPagar: React.FC = () => {
   const filtrarContas = (contasData: ContaAPagar[]) => {
     const contasFiltradas = contasData.filter(conta => {
       // Filtro por data de vencimento
-      const dataVencimento = new Date(conta.vencimento);
+      const dataVencimento = conta.vencimento instanceof Date ? conta.vencimento : new Date(conta.vencimento);
       const anoConta = dataVencimento.getFullYear();
       const mesConta = dataVencimento.getMonth() + 1;
       const filtroData = anoConta === anoSelecionado && mesConta === mesSelecionado;
 
       // Filtro por busca
+      const desc = (conta.descricao || '').toLowerCase();
+      const forn = (conta.fornecedor || '').toLowerCase();
+      const emp = (conta.employeeName || '').toLowerCase();
+      const term = searchTerm.toLowerCase();
       const filtroBusca = !searchTerm ||
-        conta.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        conta.fornecedor.toLowerCase().includes(searchTerm.toLowerCase());
+        desc.includes(term) ||
+        forn.includes(term) ||
+        emp.includes(term);
 
       // Filtro por status
       const filtroStatus = statusFilter === 'TODOS' || conta.status === statusFilter;
@@ -200,9 +217,7 @@ const ContasAPagar: React.FC = () => {
 
   // Aplicar filtros quando os dados ou filtros mudarem
   useEffect(() => {
-    if (contas.length > 0) {
-      filtrarContas(contas);
-    }
+    filtrarContas(contas);
   }, [anoSelecionado, mesSelecionado, searchTerm, statusFilter, tipoFilter, contas]);
 
   // Handlers
@@ -1331,8 +1346,8 @@ const ContasAPagar: React.FC = () => {
                   <label className="text-xs font-bold text-gray-200 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5 text-seguranca-yellow" /> Selecione o Ano
                   </label>
-                  <div className="flex gap-2">
-                    {[2025, 2026].map(ano => (
+                  <div className="flex flex-wrap gap-2">
+                    {anosDisponiveis.map(ano => (
                       <Button
                         key={ano}
                         variant={ano === anoSelecionado ? "default" : "outline"}

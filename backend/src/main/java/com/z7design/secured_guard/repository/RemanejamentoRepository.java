@@ -16,9 +16,10 @@ public interface RemanejamentoRepository extends JpaRepository<Remanejamento, UU
     List<Remanejamento> findByEmployeeIdAndDataRemanejamento(UUID employeeId, java.time.LocalDate dataRemanejamento);
     
     @Query("SELECT DISTINCT r FROM Remanejamento r " +
-           "LEFT JOIN FETCH r.employee " +
+           "LEFT JOIN FETCH r.employee e " +
            "LEFT JOIN FETCH r.originWorkstation " +
            "LEFT JOIN FETCH r.destinationWorkstation " +
+           "WHERE COALESCE(e.deleted, false) = false " +
            "ORDER BY r.dataRemanejamento DESC")
     List<Remanejamento> findAllWithEmployee();
     
@@ -42,6 +43,7 @@ public interface RemanejamentoRepository extends JpaRepository<Remanejamento, UU
            "LEFT JOIN FETCH e.company " +
            "LEFT JOIN FETCH r.originWorkstation " +
            "LEFT JOIN FETCH r.destinationWorkstation " +
+           "WHERE COALESCE(e.deleted, false) = false " +
            "ORDER BY r.dataRemanejamento DESC")
     List<Remanejamento> findAllWithEmployeeAndCompany();
 
@@ -51,12 +53,12 @@ public interface RemanejamentoRepository extends JpaRepository<Remanejamento, UU
 
     /** Solicitações em determinado status, com relacionamentos pré-carregados. */
     @Query("SELECT DISTINCT r FROM Remanejamento r " +
-           "LEFT JOIN FETCH r.employee " +
+           "LEFT JOIN FETCH r.employee e " +
            "LEFT JOIN FETCH r.coverageEmployee " +
            "LEFT JOIN FETCH r.originWorkstation " +
            "LEFT JOIN FETCH r.destinationWorkstation " +
            "LEFT JOIN FETCH r.requestedBy " +
-           "WHERE r.status = :status " +
+           "WHERE COALESCE(e.deleted, false) = false AND r.status = :status " +
            "ORDER BY r.requestedAt ASC NULLS LAST")
     List<Remanejamento> findByStatusWithRelations(
         @org.springframework.data.repository.query.Param("status") RemanejamentoStatus status);

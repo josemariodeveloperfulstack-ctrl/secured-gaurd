@@ -16,29 +16,37 @@ import com.z7design.secured_guard.model.enums.EmploymentStatus;
 @Repository
 public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
-        Optional<Employee> findByEmail(String email);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.email = :email")
+        Optional<Employee> findByEmail(@Param("email") String email);
 
-        @Query(value = "SELECT * FROM employees WHERE user_id = :userId ORDER BY CASE WHEN status <> 'TERMINATED' THEN 0 ELSE 1 END, created_at DESC LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND user_id = :userId ORDER BY CASE WHEN status <> 'TERMINATED' THEN 0 ELSE 1 END, created_at DESC LIMIT 1", nativeQuery = true)
         Optional<Employee> findByUserId(@Param("userId") UUID userId);
 
-        List<Employee> findByStatus(EmploymentStatus status);
-        long countByStatus(EmploymentStatus status);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.status = :status")
+        List<Employee> findByStatus(@Param("status") EmploymentStatus status);
 
-        List<Employee> findByUnitId(UUID unitId);
+        @Query("SELECT COUNT(e) FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.status = :status")
+        long countByStatus(@Param("status") EmploymentStatus status);
 
-        List<Employee> findByPositionId(UUID positionId);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.unit.id = :unitId")
+        List<Employee> findByUnitId(@Param("unitId") UUID unitId);
 
-        boolean existsByEmail(String email);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.position.id = :positionId")
+        List<Employee> findByPositionId(@Param("positionId") UUID positionId);
 
-        boolean existsByDocument(String document);
+        @Query("SELECT COUNT(e) > 0 FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.email = :email")
+        boolean existsByEmail(@Param("email") String email);
 
-        @Query(value = "SELECT EXISTS(SELECT 1 FROM employees WHERE "
+        @Query("SELECT COUNT(e) > 0 FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.document = :document")
+        boolean existsByDocument(@Param("document") String document);
+
+        @Query(value = "SELECT EXISTS(SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND ("
                         + "REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument OR "
-                        + "REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument)",
+                        + "REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument))",
                         nativeQuery = true)
         boolean existsByNormalizedDocument(@Param("normalizedDocument") String normalizedDocument);
 
-        @Query(value = "SELECT EXISTS(SELECT 1 FROM employees WHERE id != :excludeId AND ("
+        @Query(value = "SELECT EXISTS(SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND id != :excludeId AND ("
                         + "REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument OR "
                         + "REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument))",
                         nativeQuery = true)
@@ -46,14 +54,15 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("normalizedDocument") String normalizedDocument,
                         @Param("excludeId") UUID excludeId);
 
-        List<Employee> findAllByUserId(UUID userId);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.user.id = :userId")
+        List<Employee> findAllByUserId(@Param("userId") UUID userId);
 
         /**
-         * Verifica se existe funcionário com este CPF/documento que NÃO esteja demitido (TERMINATED).
-         * Usado para permitir nova admissão quando o cadastro anterior foi encerrado.
+         * Verifica se existe funcionário com este CPF/documento que NÃO esteja demitido (TERMINATED) nem excluído.
+         * Usado para permitir nova admissão quando o cadastro anterior foi encerrado ou excluído.
          */
         @Query(value = "SELECT EXISTS(" +
-                        "SELECT 1 FROM employees WHERE " +
+                        "SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND " +
                         "(REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument " +
                         " OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) " +
                         "AND CAST(status AS text) <> 'TERMINATED')",
@@ -61,7 +70,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
         boolean existsByNormalizedDocumentAndNotTerminated(@Param("normalizedDocument") String normalizedDocument);
 
         @Query(value = "SELECT EXISTS(" +
-                        "SELECT 1 FROM employees WHERE id != :excludeId AND " +
+                        "SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND id != :excludeId AND " +
                         "(REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument " +
                         " OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) " +
                         "AND CAST(status AS text) <> 'TERMINATED')",
@@ -71,11 +80,11 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("excludeId") UUID excludeId);
 
         /**
-         * Verifica se existe funcionário ATIVO (não demitido) com este CPF/documento na MESMA empresa.
-         * Permite cadastrar o mesmo CPF em empresas diferentes ou na mesma empresa se o cadastro anterior estiver demitido.
+         * Verifica se existe funcionário ATIVO (não demitido e não excluído) com este CPF/documento na MESMA empresa.
+         * Permite cadastrar o mesmo CPF em empresas diferentes ou na mesma empresa se o cadastro anterior estiver demitido ou excluído.
          */
         @Query(value = "SELECT EXISTS(" +
-                        "SELECT 1 FROM employees WHERE " +
+                        "SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND " +
                         "(REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument " +
                         " OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) " +
                         "AND CAST(status AS text) <> 'TERMINATED' " +
@@ -86,7 +95,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("companyId") UUID companyId);
 
         @Query(value = "SELECT EXISTS(" +
-                        "SELECT 1 FROM employees WHERE id != :excludeId AND " +
+                        "SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND id != :excludeId AND " +
                         "(REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument " +
                         " OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) " +
                         "AND CAST(status AS text) <> 'TERMINATED' " +
@@ -97,27 +106,30 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("companyId") UUID companyId,
                         @Param("excludeId") UUID excludeId);
 
-        @Query(value = "SELECT * FROM employees WHERE UPPER(TRIM(name)) = UPPER(TRIM(:name)) LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND UPPER(TRIM(name)) = UPPER(TRIM(:name)) LIMIT 1", nativeQuery = true)
         Optional<Employee> findByNameIgnoreCase(@Param("name") String name);
 
-        @Query(value = "SELECT * FROM employees WHERE REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :document LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :document LIMIT 1", nativeQuery = true)
         Optional<Employee> findByDocument(@Param("document") String document);
 
-        // Retorna TODOS os registros com este document (para diagnóstico de duplicatas)
-        @Query(value = "SELECT * FROM employees WHERE REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :document", nativeQuery = true)
+        // Retorna TODOS os registros não excluídos com este document
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :document", nativeQuery = true)
         List<Employee> findAllByDocument(@Param("document") String document);
 
-        @Query(value = "SELECT * FROM employees WHERE (REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) ORDER BY created_at DESC", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND (REGEXP_REPLACE(COALESCE(document, ''), '[^0-9]', '', 'g') = :normalizedDocument OR REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :normalizedDocument) ORDER BY created_at DESC", nativeQuery = true)
         List<Employee> findAllByNormalizedCpf(@Param("normalizedDocument") String normalizedDocument);
 
         // Métodos para envio de holerites
-        List<Employee> findByEmailIsNotNullAndEmailNot(String empty);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.email IS NOT NULL AND e.email <> :empty")
+        List<Employee> findByEmailIsNotNullAndEmailNot(@Param("empty") String empty);
 
         // Busca por nome (case insensitive)
-        List<Employee> findByNameContainingIgnoreCase(String name);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND LOWER(e.name) LIKE LOWER(CONCAT('%', :name, '%'))")
+        List<Employee> findByNameContainingIgnoreCase(@Param("name") String name);
 
         // Busca por nome ou documento (case insensitive)
-        List<Employee> findByNameContainingIgnoreCaseOrDocumentContainingIgnoreCase(String name, String document);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND (LOWER(e.name) LIKE LOWER(CONCAT('%', :name, '%')) OR LOWER(COALESCE(e.document, '')) LIKE LOWER(CONCAT('%', :document, '%')))")
+        List<Employee> findByNameContainingIgnoreCaseOrDocumentContainingIgnoreCase(@Param("name") String name, @Param("document") String document);
 
         /** Busca para autocomplete com relacionamentos (setor, posto, cargo). */
         @Query("SELECT DISTINCT e FROM Employee e " +
@@ -126,34 +138,34 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN FETCH e.company " +
                         "LEFT JOIN FETCH e.workPost " +
                         "LEFT JOIN FETCH e.department " +
-                        "WHERE LOWER(e.name) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+                        "WHERE COALESCE(e.deleted, false) = false AND (" +
+                        "LOWER(e.name) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
                         "LOWER(COALESCE(e.document, '')) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
                         "LOWER(COALESCE(e.cpf, '')) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
                         "LOWER(COALESCE(e.matriculaEsocial, '')) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-                        "LOWER(COALESCE(e.registrationNumber, '')) LIKE LOWER(CONCAT('%', :q, '%')) " +
+                        "LOWER(COALESCE(e.registrationNumber, '')) LIKE LOWER(CONCAT('%', :q, '%'))) " +
                         "ORDER BY e.name ASC")
         List<Employee> findForSimpleSearch(@Param("q") String q);
 
         @EntityGraph(attributePaths = { "position", "department", "workPost", "unit", "company" })
-        @Query("SELECT e FROM Employee e WHERE e.id = :id")
+        @Query("SELECT e FROM Employee e WHERE e.id = :id AND COALESCE(e.deleted, false) = false")
         Optional<Employee> findWithOrgContextById(@Param("id") UUID id);
 
-        // Buscar apenas IDs
-        @Query("SELECT e.id FROM Employee e")
+        // Buscar apenas IDs não excluídos
+        @Query("SELECT e.id FROM Employee e WHERE COALESCE(e.deleted, false) = false")
         List<UUID> findAllIds();
 
         // Busca customizada com FETCH JOIN para carregar relacionamentos essenciais em uma única consulta
-        // Evita N+1 e garante que LazyInitializationException não ocorra durante a exportação
         @Query("SELECT DISTINCT e FROM Employee e " +
                         "LEFT JOIN FETCH e.position " +
                         "LEFT JOIN FETCH e.unit " +
                         "LEFT JOIN FETCH e.company " +
                         "LEFT JOIN FETCH e.workPost " +
                         "LEFT JOIN FETCH e.department " +
-                        "WHERE e.id IN :ids")
+                        "WHERE e.id IN :ids AND COALESCE(e.deleted, false) = false")
         java.util.Set<Employee> findAllByIdIn(@Param("ids") List<UUID> ids);
 
-        @Query("SELECT DISTINCT e FROM Employee e")
+        @Query("SELECT DISTINCT e FROM Employee e WHERE COALESCE(e.deleted, false) = false")
         java.util.Set<Employee> findAllDistinct();
 
         // Buscar dados básicos COM relacionamentos de cargo, unidade, empresa, workPost
@@ -166,6 +178,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
+                        "WHERE COALESCE(e.deleted, false) = false " +
                         "ORDER BY e.name ASC", nativeQuery = true)
         List<Object[]> findBasicData();
 
@@ -178,7 +191,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE (:status IS NULL OR CAST(e.status AS text) = :status OR (:status = 'TERMINATED' AND EXISTS (SELECT 1 FROM employee_employment_periods p WHERE p.employee_id = e.id AND p.status = 'TERMINATED'))) " +
+                        "WHERE COALESCE(e.deleted, false) = false AND (:status IS NULL OR CAST(e.status AS text) = :status OR (:status = 'TERMINATED' AND EXISTS (SELECT 1 FROM employee_employment_periods p WHERE p.employee_id = e.id AND p.status = 'TERMINATED'))) " +
                         "ORDER BY e.name ASC " +
                         "LIMIT :limit OFFSET :offset", nativeQuery = true)
         List<Object[]> findBasicDataPaged(@Param("limit") int limit, @Param("offset") int offset, @Param("status") String status);
@@ -192,7 +205,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE e.company_id = :companyId AND (:status IS NULL OR CAST(e.status AS text) = :status OR (:status = 'TERMINATED' AND EXISTS (SELECT 1 FROM employee_employment_periods p WHERE p.employee_id = e.id AND p.status = 'TERMINATED'))) " +
+                        "WHERE COALESCE(e.deleted, false) = false AND e.company_id = :companyId AND (:status IS NULL OR CAST(e.status AS text) = :status OR (:status = 'TERMINATED' AND EXISTS (SELECT 1 FROM employee_employment_periods p WHERE p.employee_id = e.id AND p.status = 'TERMINATED'))) " +
                         "ORDER BY e.name ASC " +
                         "LIMIT :limit OFFSET :offset", nativeQuery = true)
         List<Object[]> findBasicDataPagedByCompany(@Param("limit") int limit, @Param("offset") int offset, @Param("companyId") UUID companyId, @Param("status") String status);
@@ -207,7 +220,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
+                        "WHERE COALESCE(e.deleted, false) = false AND (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.document, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.cpf, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.matricula_esocial, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
@@ -231,7 +244,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
+                        "WHERE COALESCE(e.deleted, false) = false AND (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.document, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.cpf, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.matricula_esocial, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
@@ -260,7 +273,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
+                        "WHERE COALESCE(e.deleted, false) = false AND (UPPER(e.name) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.document, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.cpf, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
                         "OR UPPER(COALESCE(e.matricula_esocial, '')) LIKE UPPER(CONCAT('%', :searchTerm, '%')) " +
@@ -281,40 +294,38 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("companyId") UUID companyId,
                         @Param("status") String status);
 
-        // Buscar apenas o nome por ID para evitar carregar toda a entidade (e colunas
-        // inexistentes em alguns ambientes)
-        @Query("SELECT e.name FROM Employee e WHERE e.id = :id")
+        // Buscar apenas o nome por ID para evitar carregar toda a entidade
+        @Query("SELECT e.name FROM Employee e WHERE e.id = :id AND COALESCE(e.deleted, false) = false")
         Optional<String> findNameById(@Param("id") UUID id);
 
         // Buscar por CPF (coluna cpf do banco)
-        @Query(value = "SELECT * FROM employees WHERE REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :cpf LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND REGEXP_REPLACE(COALESCE(cpf, ''), '[^0-9]', '', 'g') = :cpf LIMIT 1", nativeQuery = true)
         Optional<Employee> findByCpf(@Param("cpf") String cpf);
 
         // Buscar por matrícula (registration_number)
-        @Query(value = "SELECT * FROM employees WHERE UPPER(TRIM(registration_number)) = UPPER(TRIM(:registrationNumber)) LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND UPPER(TRIM(registration_number)) = UPPER(TRIM(:registrationNumber)) LIMIT 1", nativeQuery = true)
         Optional<Employee> findByRegistrationNumber(@Param("registrationNumber") String registrationNumber);
 
         /**
          * Busca funcionário pelo token opaco do QR Code (usado pelo Supervisor durante visita).
          * O token é único e nunca null (filtra por NOT NULL para evitar colisão em registros antigos).
          */
-        @Query("SELECT e FROM Employee e WHERE e.qrCodeToken IS NOT NULL AND e.qrCodeToken = :token")
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.qrCodeToken IS NOT NULL AND e.qrCodeToken = :token")
         Optional<Employee> findByQrCodeToken(@Param("token") String token);
 
         // Buscar por nome (exato, case insensitive)
-        @Query(value = "SELECT * FROM employees WHERE UPPER(TRIM(name)) = UPPER(TRIM(:name)) LIMIT 1", nativeQuery = true)
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND UPPER(TRIM(name)) = UPPER(TRIM(:name)) LIMIT 1", nativeQuery = true)
         Optional<Employee> findByNameExact(@Param("name") String name);
 
         // Buscar por WhatsApp/phone normalizado (remove caracteres não numéricos)
-        // A normalização acontece no código Java, aqui busca por valores normalizados
-        @Query(value = "SELECT * FROM employees WHERE " +
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND (" +
                         "REGEXP_REPLACE(COALESCE(whatsapp, ''), '[^0-9]', '', 'g') = :whatsapp OR " +
-                        "REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = :whatsapp " +
+                        "REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = :whatsapp) " +
                         "LIMIT 1", nativeQuery = true)
         Optional<Employee> findByWhatsApp(@Param("whatsapp") String whatsapp);
 
         // Buscar por conta corrente (normaliza removendo espaços, hífens e pontos)
-        @Query(value = "SELECT * FROM employees WHERE " +
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND " +
                         "REGEXP_REPLACE(COALESCE(conta_corrente, ''), '[^0-9]', '', 'g') = :contaCorrente " +
                         "LIMIT 1", nativeQuery = true)
         Optional<Employee> findByContaCorrente(@Param("contaCorrente") String contaCorrente);
@@ -323,13 +334,17 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
          * Busca funcionário por matrícula eSocial (exata, case insensitive).
          * Usado na importação Excel para atualizar registro existente quando CPF não for encontrado.
          */
-        Optional<Employee> findByMatriculaEsocialIgnoreCase(String matriculaEsocial);
+        @Query("SELECT e FROM Employee e WHERE COALESCE(e.deleted, false) = false AND UPPER(e.matriculaEsocial) = UPPER(:matriculaEsocial)")
+        Optional<Employee> findByMatriculaEsocialIgnoreCase(@Param("matriculaEsocial") String matriculaEsocial);
 
         // Contagens para estatísticas por empresa
-        long countByCompanyId(UUID companyId);
-        long countByCompanyIdAndStatus(UUID companyId, EmploymentStatus status);
+        @Query("SELECT COUNT(e) FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.company.id = :companyId")
+        long countByCompanyId(@Param("companyId") UUID companyId);
 
-        @Query("SELECT DISTINCT e.workPost.id FROM Employee e WHERE e.company.id = :companyId AND e.workPost IS NOT NULL")
+        @Query("SELECT COUNT(e) FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.company.id = :companyId AND e.status = :status")
+        long countByCompanyIdAndStatus(@Param("companyId") UUID companyId, @Param("status") EmploymentStatus status);
+
+        @Query("SELECT DISTINCT e.workPost.id FROM Employee e WHERE COALESCE(e.deleted, false) = false AND e.company.id = :companyId AND e.workPost IS NOT NULL")
         List<UUID> findDistinctWorkPostIdsByCompanyId(@Param("companyId") UUID companyId);
 
         /**
@@ -346,7 +361,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         "LEFT JOIN companies c ON e.company_id = c.id " +
                         "LEFT JOIN work_posts wp ON e.work_post_id = wp.id " +
                         "LEFT JOIN departments d ON e.department_id = d.id " +
-                        "WHERE e.birth_date IS NOT NULL " +
+                        "WHERE COALESCE(e.deleted, false) = false AND e.birth_date IS NOT NULL " +
                         "AND EXTRACT(MONTH FROM e.birth_date) = :month " +
                         "AND (:onlyActive = 0 OR CAST(e.status AS text) = 'ACTIVE') " +
                         "AND (:companyFilter = 0 OR e.company_id = :companyId) " +
@@ -355,13 +370,18 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
                         @Param("companyFilter") int companyFilter, @Param("companyId") UUID companyId);
 
         /** Última admissão conhecida entre funcionários ativos (maior data de contratação). */
-        Optional<Employee> findTopByStatusAndHireDateIsNotNullOrderByHireDateDesc(EmploymentStatus status);
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND CAST(status AS text) = :#{#status.name()} AND hire_date IS NOT NULL ORDER BY hire_date DESC LIMIT 1", nativeQuery = true)
+        Optional<Employee> findTopByStatusAndHireDateIsNotNullOrderByHireDateDesc(@Param("status") EmploymentStatus status);
 
         /** Último desligamento conhecido entre demitidos (maior data de término). */
-        Optional<Employee> findTopByStatusAndTerminationDateIsNotNullOrderByTerminationDateDesc(EmploymentStatus status);
+        @Query(value = "SELECT * FROM employees WHERE COALESCE(deleted, false) = false AND CAST(status AS text) = :#{#status.name()} AND termination_date IS NOT NULL ORDER BY termination_date DESC LIMIT 1", nativeQuery = true)
+        Optional<Employee> findTopByStatusAndTerminationDateIsNotNullOrderByTerminationDateDesc(@Param("status") EmploymentStatus status);
 
-        @Query(value = "SELECT * FROM employees e WHERE "
+        @Query(value = "SELECT * FROM employees e WHERE COALESCE(e.deleted, false) = false AND "
                         + "REGEXP_REPLACE(COALESCE(e.cpf, e.document, ''), '[^0-9]', '', 'g') = :digits "
                         + "ORDER BY e.updated_at DESC NULLS LAST LIMIT 1", nativeQuery = true)
         Optional<Employee> findFirstByNormalizedCpfOrDocument(@Param("digits") String digits);
+
+        @Query("SELECT COUNT(e) FROM Employee e WHERE COALESCE(e.deleted, false) = false")
+        long countNotDeleted();
 }

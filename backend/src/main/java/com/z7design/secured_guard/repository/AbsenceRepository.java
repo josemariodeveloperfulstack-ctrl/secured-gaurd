@@ -15,7 +15,7 @@ import java.util.UUID;
 public interface AbsenceRepository extends JpaRepository<Absence, UUID> {
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
-    @Query("SELECT a FROM Absence a")
+    @Query("SELECT a FROM Absence a WHERE COALESCE(a.employee.deleted, false) = false")
     List<Absence> findAllWithRelationships();
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
@@ -27,15 +27,15 @@ public interface AbsenceRepository extends JpaRepository<Absence, UUID> {
     List<Absence> findByEmployeeId(@Param("employeeId") UUID employeeId);
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
-    @Query("SELECT a FROM Absence a WHERE a.absenceDate = :absenceDate")
+    @Query("SELECT a FROM Absence a WHERE COALESCE(a.employee.deleted, false) = false AND a.absenceDate = :absenceDate")
     List<Absence> findByAbsenceDate(@Param("absenceDate") LocalDate absenceDate);
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
-    @Query("SELECT a FROM Absence a WHERE a.status = :status")
+    @Query("SELECT a FROM Absence a WHERE COALESCE(a.employee.deleted, false) = false AND a.status = :status")
     List<Absence> findByStatus(@Param("status") Absence.AbsenceStatus status);
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
-    @Query("SELECT a FROM Absence a WHERE a.absenceType = :absenceType")
+    @Query("SELECT a FROM Absence a WHERE COALESCE(a.employee.deleted, false) = false AND a.absenceType = :absenceType")
     List<Absence> findByAbsenceType(@Param("absenceType") Absence.AbsenceType absenceType);
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
@@ -46,11 +46,12 @@ public interface AbsenceRepository extends JpaRepository<Absence, UUID> {
                                             @Param("endDate") LocalDate endDate);
     
     @EntityGraph(attributePaths = {"employee", "coverageEmployee", "coverageWorkPost", "approvedBy"})
-    @Query("SELECT a FROM Absence a WHERE a.absenceDate BETWEEN :startDate AND :endDate")
+    @Query("SELECT a FROM Absence a WHERE COALESCE(a.employee.deleted, false) = false AND a.absenceDate BETWEEN :startDate AND :endDate")
     List<Absence> findByDateRange(@Param("startDate") LocalDate startDate,
                                  @Param("endDate") LocalDate endDate);
     
     @Query("SELECT a FROM Absence a WHERE " +
+           "COALESCE(a.employee.deleted, false) = false AND " +
            "a.absenceDate BETWEEN :startDate AND :endDate AND " +
            "a.status = :status")
     List<Absence> findByDateRangeAndStatus(@Param("startDate") LocalDate startDate,

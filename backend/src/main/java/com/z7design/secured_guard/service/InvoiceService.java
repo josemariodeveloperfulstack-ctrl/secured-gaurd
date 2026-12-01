@@ -591,6 +591,9 @@ public class InvoiceService {
             if (subcategoria == null && invoice.getSubcategoria() != null && !requiresEmployee) {
                 requiresEmployee = Boolean.TRUE.equals(invoice.getSubcategoria().getRequerVinculoFuncionario());
             }
+            if (!requiresEmployee && (dto.getEmployeeId() != null || invoice.getEmployee() != null)) {
+                requiresEmployee = true;
+            }
 
             if (dto.getSupplierId() != null) {
                 log.debug("Processando fornecedor: {}", dto.getSupplierId());

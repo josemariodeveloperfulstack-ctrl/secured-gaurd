@@ -17,11 +17,14 @@ public interface WorkPostAssignmentRepository extends JpaRepository<WorkPostAssi
     
     List<WorkPostAssignment> findByWorkPostId(UUID workPostId);
     
-    List<WorkPostAssignment> findByAssignmentDate(LocalDate assignmentDate);
+    @Query("SELECT wpa FROM WorkPostAssignment wpa WHERE COALESCE(wpa.employee.deleted, false) = false AND wpa.assignmentDate = :assignmentDate")
+    List<WorkPostAssignment> findByAssignmentDate(@Param("assignmentDate") LocalDate assignmentDate);
     
-    List<WorkPostAssignment> findByStatus(WorkPostAssignment.AssignmentStatus status);
+    @Query("SELECT wpa FROM WorkPostAssignment wpa WHERE COALESCE(wpa.employee.deleted, false) = false AND wpa.status = :status")
+    List<WorkPostAssignment> findByStatus(@Param("status") WorkPostAssignment.AssignmentStatus status);
     
     @Query("SELECT wpa FROM WorkPostAssignment wpa WHERE " +
+           "COALESCE(wpa.employee.deleted, false) = false AND " +
            "wpa.employee.id = :employeeId AND " +
            "wpa.assignmentDate BETWEEN :startDate AND :endDate")
     List<WorkPostAssignment> findByEmployeeAndDateRange(@Param("employeeId") UUID employeeId,
@@ -29,6 +32,7 @@ public interface WorkPostAssignmentRepository extends JpaRepository<WorkPostAssi
                                                        @Param("endDate") LocalDate endDate);
     
     @Query("SELECT wpa FROM WorkPostAssignment wpa WHERE " +
+           "COALESCE(wpa.employee.deleted, false) = false AND " +
            "wpa.workPost.id = :workPostId AND " +
            "wpa.assignmentDate BETWEEN :startDate AND :endDate")
     List<WorkPostAssignment> findByWorkPostAndDateRange(@Param("workPostId") UUID workPostId,
@@ -36,6 +40,7 @@ public interface WorkPostAssignmentRepository extends JpaRepository<WorkPostAssi
                                                        @Param("endDate") LocalDate endDate);
     
     @Query("SELECT wpa FROM WorkPostAssignment wpa WHERE " +
+           "COALESCE(wpa.employee.deleted, false) = false AND " +
            "wpa.assignmentDate BETWEEN :startDate AND :endDate")
     List<WorkPostAssignment> findByDateRange(@Param("startDate") LocalDate startDate,
                                             @Param("endDate") LocalDate endDate);

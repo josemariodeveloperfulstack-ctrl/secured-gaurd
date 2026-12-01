@@ -100,6 +100,17 @@ const REPORT_COLUMNS: { key: string; label: string }[] = [
 
 const DEFAULT_PDF_COLUMNS = ['name', 'registrationNumber', 'position', 'workPost', 'company', 'status', 'bankAccount', 'pixKey'];
 
+const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
+    { value: 'ACTIVE', label: 'Ativos' },
+    { value: 'INACTIVE', label: 'Inativos' },
+    { value: 'VACATION', label: 'Em Férias' },
+    { value: 'MATERNITY_LEAVE', label: 'Licença Maternidade' },
+    { value: 'MEDICAL_CERTIFICATE', label: 'Atestado Médico' },
+    { value: 'INSS_LEAVE', label: 'Afastamento INSS' },
+    { value: 'TERMINATED', label: 'Demitidos' },
+    { value: 'SUSPENDED', label: 'Suspensos' },
+];
+
 interface RelatoriosModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -134,7 +145,7 @@ export function RelatoriosModal({
     initialTerminationDateTo
 }: RelatoriosModalProps) {
     const { user } = useAuth();
-    const [statusFilter, setStatusFilter] = useState<string>('all');
+    const [statusFilters, setStatusFilters] = useState<string[]>([]);
     const [asoFilter, setAsoFilter] = useState<string>('all');
     const [laudoFilter, setLaudoFilter] = useState<string>('all');
     const [companyFilters, setCompanyFilters] = useState<string[]>([]);
@@ -169,12 +180,12 @@ export function RelatoriosModal({
     // Sincroniza filtros com os filtros da tela principal ao abrir e busca todos os funcionários
     useEffect(() => {
         if (open) {
-            // Status inicial
+            // Status inicial (suporta múltipla seleção)
             if (initialStatuses && initialStatuses.length > 0) {
-                const first = initialStatuses[0];
-                setStatusFilter(first && first !== 'all' ? first : 'all');
+                const valid = initialStatuses.filter(s => s && s !== 'all');
+                setStatusFilters(valid);
             } else {
-                setStatusFilter('all');
+                setStatusFilters([]);
             }
 
             // Empresas iniciais
@@ -373,7 +384,7 @@ export function RelatoriosModal({
     // O objeto precisa ser memoizado: um literal novo a cada render faz o
     // useDeferredValue agendar outra atualização indefinidamente (loop de render).
     const currentFilters = useMemo(() => ({
-        status: statusFilter,
+        status: statusFilters,
         aso: asoFilter,
         laudo: laudoFilter,
         company: companyFilters,
@@ -387,7 +398,7 @@ export function RelatoriosModal({
         termDateEnd,
         ferias: feriasFilter
     }), [
-        statusFilter, asoFilter, laudoFilter, companyFilters, workPostFilters,
+        statusFilters, asoFilter, laudoFilter, companyFilters, workPostFilters,
         positionFilters, genderFilter, terminationReasonFilter, hireDateStart,
         hireDateEnd, termDateStart, termDateEnd, feriasFilter
     ]);
@@ -414,7 +425,9 @@ export function RelatoriosModal({
 
     const buildFilterSummary = (): string => {
         const parts: string[] = [];
-        if (statusFilter !== 'all') parts.push(`Status: ${getStatusLabel(statusFilter)}`);
+        if (statusFilters.length > 0) {
+            parts.push(`Status: ${statusFilters.map(getStatusLabel).join(', ')}`);
+        }
         if (companyFilters.length > 0) parts.push(`Empresa: ${companyFilters.join(', ')}`);
         if (workPostFilters.length > 0) parts.push(`Setor: ${workPostFilters.join(', ')}`);
         if (positionFilters.length > 0) parts.push(`Cargo: ${positionFilters.join(', ')}`);
@@ -455,7 +468,8 @@ export function RelatoriosModal({
             else if (from) parts.push(`Rescisão a partir de ${from}`);
             else if (to) parts.push(`Rescisão até ${to}`);
         }
-        if (terminationReasonFilter !== 'all' && statusFilter !== 'ACTIVE') {
+        const isOnlyActiveStatus = statusFilters.length === 1 && statusFilters[0] === 'ACTIVE';
+        if (terminationReasonFilter !== 'all' && !isOnlyActiveStatus) {
             parts.push(`Motivo demissão: ${terminationReasonFilter}`);
         }
         return parts.join(' | ');
@@ -475,8 +489,8 @@ export function RelatoriosModal({
         const tEnd = deferredFilters.termDateEnd ? new Date(deferredFilters.termDateEnd).setHours(23, 59, 59, 999) : undefined;
 
         return processedEmployees.filter(emp => {
-            // Status Filter
-            if (deferredFilters.status !== 'all' && normalizeStatus(emp.status) !== deferredFilters.status) return false;
+            // Status Filter (suporta múltipla seleção; vazio = todos)
+            if (deferredFilters.status.length > 0 && !deferredFilters.status.includes(normalizeStatus(emp.status))) return false;
 
             // ASO Filter
             if (deferredFilters.aso !== 'all') {
@@ -558,7 +572,8 @@ export function RelatoriosModal({
             }
 
             // Motivo demissão: ignorar quando filtro de status é somente ativos
-            if (deferredFilters.terminationReason !== 'all' && deferredFilters.status !== 'ACTIVE') {
+            const isOnlyActiveStatus = deferredFilters.status.length === 1 && deferredFilters.status[0] === 'ACTIVE';
+            if (deferredFilters.terminationReason !== 'all' && !isOnlyActiveStatus) {
                 if (emp.terminationReason !== deferredFilters.terminationReason) return false;
             }
 
@@ -877,7 +892,7 @@ export function RelatoriosModal({
     };
 
     const resetFilters = () => {
-        setStatusFilter('all');
+        setStatusFilters([]);
         setAsoFilter('all');
         setLaudoFilter('all');
         setCompanyFilters([]);
@@ -987,7 +1002,7 @@ export function RelatoriosModal({
                             </div>
                             <p className="text-gray-300 text-xs leading-relaxed">
                                 <span className="font-bold text-white uppercase text-[10px] tracking-widest mr-2 bg-white/10 px-1.5 py-0.5 rounded">Dica</span>
-                                Empresa, posto e cargo permitem <span className="text-seguranca-yellow font-bold italic px-1">múltipla seleção</span> com busca rápida. Os resultados aplicam <span className="text-white font-bold underline underline-offset-4 decoration-seguranca-yellow/40">todos</span> os filtros selecionados simultaneamente.
+                                Status, empresa, posto e cargo permitem <span className="text-seguranca-yellow font-bold italic px-1">múltipla seleção</span> com busca rápida. Os resultados aplicam <span className="text-white font-bold underline underline-offset-4 decoration-seguranca-yellow/40">todos</span> os filtros selecionados simultaneamente.
                             </p>
                         </div>
                     </div>
@@ -1029,22 +1044,45 @@ export function RelatoriosModal({
                                     <Label className="text-xs font-medium text-gray-400 flex items-center gap-2 uppercase tracking-wider">
                                         <Users className="h-3 w-3" /> Status
                                     </Label>
-                                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                        <SelectTrigger className="w-full bg-seguranca-black border-gray-600 text-gray-200">
-                                            <SelectValue placeholder="Selecione um status" />
-                                        </SelectTrigger>
-                                        <SelectContent className="bg-seguranca-graphite border-gray-600 text-gray-200">
-                                            <SelectItem value="all">Todos os Status</SelectItem>
-                                            <SelectItem value="ACTIVE">Ativos</SelectItem>
-                                            <SelectItem value="INACTIVE">Inativos</SelectItem>
-                                            <SelectItem value="VACATION">Em Férias</SelectItem>
-                                            <SelectItem value="MATERNITY_LEAVE">Licença Maternidade</SelectItem>
-                                            <SelectItem value="MEDICAL_CERTIFICATE">Atestado Médico</SelectItem>
-                                            <SelectItem value="INSS_LEAVE">Afastamento INSS</SelectItem>
-                                            <SelectItem value="TERMINATED">Demitidos</SelectItem>
-                                            <SelectItem value="SUSPENDED">Suspensos</SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                    <Popover modal={false}>
+                                        <PopoverTrigger asChild>
+                                            <Button variant="outline" className="w-full justify-start text-left font-normal bg-seguranca-black border-gray-600 text-gray-200">
+                                                <span className="truncate">
+                                                    {multiSelectButtonLabel(statusFilters.map(getStatusLabel), 'Todos os Status')}
+                                                </span>
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0 bg-seguranca-graphite border-gray-600" align="start">
+                                            <Command>
+                                                <CommandInput placeholder="Buscar status..." className="border-gray-600 text-gray-200" />
+                                                <CommandList className="max-h-64 scrollbar-thin scrollbar-thumb-gray-600">
+                                                    <CommandEmpty className="text-gray-400 py-3 text-center text-sm">Nenhum status encontrado.</CommandEmpty>
+                                                    <CommandGroup>
+                                                        <CommandItem
+                                                            onSelect={() => setStatusFilters([])}
+                                                            onPointerDown={keepPopoverOpen}
+                                                            className="text-gray-200 aria-selected:bg-white/10 cursor-pointer"
+                                                        >
+                                                            <Check className={cn("mr-2 h-4 w-4 shrink-0 text-seguranca-yellow", statusFilters.length === 0 ? "opacity-100" : "opacity-0")} />
+                                                            Todos os Status
+                                                        </CommandItem>
+                                                        {STATUS_OPTIONS.map(opt => (
+                                                            <CommandItem
+                                                                key={opt.value}
+                                                                value={opt.label}
+                                                                onSelect={() => toggleArrayFilter(setStatusFilters, opt.value)}
+                                                                onPointerDown={keepPopoverOpen}
+                                                                className="text-gray-200 aria-selected:bg-white/10 cursor-pointer"
+                                                            >
+                                                                <Check className={cn("mr-2 h-4 w-4 shrink-0 text-seguranca-yellow", statusFilters.includes(opt.value) ? "opacity-100" : "opacity-0")} />
+                                                                <span className="truncate">{opt.label}</span>
+                                                            </CommandItem>
+                                                        ))}
+                                                    </CommandGroup>
+                                                </CommandList>
+                                            </Command>
+                                        </PopoverContent>
+                                    </Popover>
                                 </div>
 
                                 {/* ASO */}
@@ -1300,7 +1338,7 @@ export function RelatoriosModal({
 
 
                                 {/* Termination Reason - Conditional */}
-                                {(statusFilter === 'TERMINATED' || statusFilter === 'all') && (
+                                {(statusFilters.length === 0 || statusFilters.includes('TERMINATED')) && (
                                     <div className="space-y-2">
                                         <Label className="text-xs font-medium text-gray-400 flex items-center gap-2 uppercase tracking-wider">
                                             <RefreshCcw className="h-3 w-3" /> Motivo da Demissão
@@ -1459,7 +1497,14 @@ export function RelatoriosModal({
                             <span className="text-xs text-gray-400 uppercase tracking-widest font-bold">Resumo da Seleção Atual</span>
                         </div>
                         <div className="bg-seguranca-black/30 rounded-xl p-4 border border-gray-600 flex flex-wrap gap-2">
-                            {statusFilter !== 'all' && <Badge className="bg-seguranca-yellow text-seguranca-graphite border-0 font-bold uppercase">Status: {getStatusLabel(statusFilter)}</Badge>}
+                            {statusFilters.length > 0 && (
+                                <Badge
+                                    className="bg-seguranca-yellow text-seguranca-graphite border-0 font-bold uppercase max-w-full truncate"
+                                    title={statusFilters.map(getStatusLabel).join(', ')}
+                                >
+                                    Status: {statusFilters.map(getStatusLabel).join(', ')}
+                                </Badge>
+                            )}
                             {(hireDateStart || hireDateEnd) && (
                                 <Badge variant="outline" className="text-seguranca-yellow border-seguranca-yellow/40 font-bold">
                                     ADMISSÃO: {hireDateStart ? formatFilterDate(hireDateStart) : '…'} — {hireDateEnd ? formatFilterDate(hireDateEnd) : '…'}

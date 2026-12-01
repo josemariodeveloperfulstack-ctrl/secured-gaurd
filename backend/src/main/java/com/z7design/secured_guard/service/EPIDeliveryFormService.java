@@ -775,7 +775,10 @@ public class EPIDeliveryFormService {
 
     @Transactional(readOnly = true)
     public Page<EPIDeliveryFormDTO> findAll(Pageable pageable) {
-        return epiDeliveryFormRepository.findAll(pageable)
+        Specification<EPIDeliveryForm> spec = (root, query, cb) ->
+                cb.or(cb.isNull(root.get("employee").get("deleted")),
+                        cb.isFalse(root.get("employee").get("deleted")));
+        return epiDeliveryFormRepository.findAll(spec, pageable)
                 .map(EPIDeliveryFormDTO::fromEntity);
     }
 
@@ -784,6 +787,8 @@ public class EPIDeliveryFormService {
         try {
             Specification<EPIDeliveryForm> spec = (root, query, cb) -> {
                 List<Predicate> predicates = new ArrayList<>();
+                predicates.add(cb.or(cb.isNull(root.get("employee").get("deleted")),
+                        cb.isFalse(root.get("employee").get("deleted"))));
                 if (employeeId != null) {
                     predicates.add(cb.equal(root.get("employee").get("id"), employeeId));
                 }
@@ -795,9 +800,6 @@ public class EPIDeliveryFormService {
                 }
                 if (endDate != null) {
                     predicates.add(cb.lessThanOrEqualTo(root.get("deliveryDate"), endDate));
-                }
-                if (predicates.isEmpty()) {
-                    return cb.conjunction();
                 }
                 return cb.and(predicates.toArray(new Predicate[0]));
             };

@@ -288,6 +288,7 @@ const FeriasPage: React.FC = () => {
       case 'LICENCA_PATERNIDADE': return 'bg-cyan-500 text-white';
       case 'LICENCA_GALA_MATRIMONIAL': return 'bg-emerald-600 text-white';
       case 'TESTEMUNHA_JUDICIAL':
+      case 'JUSTICA_ELEITORAL':
       case 'PROCESSO_TRABALHISTA': return 'bg-indigo-600 text-white';
       case 'SUSPENSAO': return 'bg-red-600 text-white';
       default: return 'bg-gray-500 text-white';

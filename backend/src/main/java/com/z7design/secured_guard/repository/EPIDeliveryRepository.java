@@ -82,9 +82,10 @@ public interface EPIDeliveryRepository extends JpaRepository<EPIDelivery, UUID> 
      */
     @Query("""
             SELECT e FROM EPIDelivery e
-            LEFT JOIN FETCH e.employee
+            LEFT JOIN FETCH e.employee emp
             LEFT JOIN FETCH e.epi
             LEFT JOIN FETCH e.deliveredByUser
+            WHERE COALESCE(emp.deleted, false) = false
             """)
     List<EPIDelivery> findAllWithDetails();
 }

@@ -579,6 +579,16 @@ public class Employee {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate dataRescisao;
 
+    // Exclusão lógica (soft delete): preserva histórico no banco, mas oculta o funcionário em todos os módulos
+    @Column(name = "deleted", nullable = false, columnDefinition = "boolean not null default false")
+    private Boolean deleted = false;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
+
     // Dados do Exame Médico (ASO)
     @Column(name = "exame_medico_data")
     @JsonFormat(pattern = "yyyy-MM-dd")

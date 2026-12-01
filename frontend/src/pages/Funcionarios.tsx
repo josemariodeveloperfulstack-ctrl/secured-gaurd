@@ -830,86 +830,37 @@ const Funcionarios: React.FC = () => {
     }
   };
 
-  // Excluir funcionário
+  // Excluir funcionário (exclusão lógica: permite excluir sem demissão prévia, preservando histórico no banco)
   const deleteEmployee = async (employee: Employee) => {
     const employeeId = employee.id;
+    const isAlreadyTerminated = employee.status === 'TERMINATED';
 
-    // 1. Verificar status (apenas demitidos podem ser excluídos)
-    if (employee.status !== 'TERMINATED') {
-      toast({
-        title: "❌ Não é possível excluir",
-        description: `Apenas funcionários com status "Demitido" podem ser excluídos. 
-        
-Status atual: ${getStatusText(employee.status)}
-
-Para excluir este funcionário:
-1. Clique no botão "Demitir" 
-2. Confirme a alteração de status
-3. Depois clique em "Excluir"`,
-        variant: "destructive"
-      });
-      return;
-    }
-
-    // 2. Verificar dependências (dependentes, documentos)
-    toast({
-      title: "🔍 Verificando dependências...",
-      description: "Aguarde enquanto conferimos se há dados vinculados a este funcionário.",
-    });
-
-    try {
-      const deps = await employeeService.checkDeletionDependencies(employeeId);
-
-      if (deps.hasDependencies) {
-        toast({
-          title: "⚠️ Ação Necessária",
-          description: (
-            <div className="mt-2 space-y-2">
-              <p>Este funcionário não pode ser excluído ainda pois possui vínculos ativos:</p>
-              <ul className="list-disc pl-4 text-sm">
-                {deps.messages.map((msg, i) => <li key={i}>{msg}</li>)}
-              </ul>
-              <p className="font-semibold text-xs mt-2">Por favor, remova os dependentes e documentos antes de excluir o cadastro do funcionário.</p>
-            </div>
-          ),
-          variant: "destructive",
-          duration: 6000
-        });
-        return;
-      }
-
-      // 3. Se não houver dependências, prosseguir para confirmação
-      setConfirmConfig({
-        open: true,
-        title: '🗑️ Confirmar Exclusão Permanente',
-        description: `Tem certeza que deseja excluir o funcionário "${employee.name}"? Esta ação é irreversível e removerá permanentemente todos os dados (Status: ${getStatusText(employee.status)}, CPF: ${employee.cpf}) do sistema.`,
-        variant: 'destructive',
-        onConfirm: async () => {
-          try {
-            await employeeService.deleteEmployee(employeeId);
-            toast({
-              title: "✅ Sucesso",
-              description: `Funcionário "${employee.name}" foi excluído permanentemente do sistema.`,
-            });
-            loadEmployeesWithFilters(); // Recarregar lista
-          } catch (err: any) {
-            console.error('Erro ao excluir funcionário:', err);
-            toast({
-              title: "❌ Erro ao excluir",
-              description: err.message || "Não foi possível realizar a exclusão. Tente novamente mais tarde.",
-              variant: "destructive"
-            });
-          }
+    setConfirmConfig({
+      open: true,
+      title: '🗑️ Confirmar Exclusão do Funcionário',
+      description: isAlreadyTerminated
+        ? `Tem certeza que deseja excluir "${employee.name}" (CPF: ${employee.cpf})? Ele será removido de todas as listagens e módulos do sistema, mantendo o histórico de movimentações preservado no banco de dados.`
+        : `Tem certeza que deseja excluir "${employee.name}" (Status atual: ${getStatusText(employee.status)}, CPF: ${employee.cpf})?\n\nAo confirmar, o sistema irá desligá-lo automaticamente, desalocar do posto de trabalho, inativar o acesso do usuário e ocultá-lo de todas as listagens e módulos, preservando todo o histórico de movimentações no banco de dados.`,
+      variant: 'destructive',
+      onConfirm: async () => {
+        try {
+          await employeeService.deleteEmployee(employeeId);
+          await queryClient.invalidateQueries({ queryKey: queryKeys.employees.all });
+          toast({
+            title: "✅ Sucesso",
+            description: `Funcionário "${employee.name}" excluído com sucesso. O histórico de movimentações foi preservado.`,
+          });
+          loadEmployeesWithFilters();
+        } catch (err: any) {
+          console.error('Erro ao excluir funcionário:', err);
+          toast({
+            title: "❌ Erro ao excluir",
+            description: err.message || "Não foi possível realizar a exclusão. Tente novamente mais tarde.",
+            variant: "destructive"
+          });
         }
-      });
-    } catch (err) {
-      console.error('Erro ao verificar dependências:', err);
-      toast({
-        title: "❌ Erro de Verificação",
-        description: "Houve um problema ao verificar as dependências do funcionário. Tente novamente.",
-        variant: "destructive"
-      });
-    }
+      }
+    });
   };
 
   // Alterar status do funcionário para TERMINATED
@@ -922,6 +873,7 @@ Para excluir este funcionário:
       onConfirm: async () => {
         try {
           await employeeService.updateEmployeeStatus(employee.id, 'TERMINATED');
+          await queryClient.invalidateQueries({ queryKey: queryKeys.employees.all });
           toast({
             title: "Sucesso",
             description: "Status do funcionário alterado para Demitido.",
@@ -965,6 +917,7 @@ Para excluir este funcionário:
           setBulkActionLoading(true);
           const terminationDate = new Date().toISOString().split('T')[0];
           await employeeService.bulkTerminate(selectedIds, terminationDate);
+          await queryClient.invalidateQueries({ queryKey: queryKeys.employees.all });
 
           toast({
             title: "🚀 Sucesso",
@@ -987,59 +940,24 @@ Para excluir este funcionário:
     });
   };
 
-  // Exclusão em massa
+  // Exclusão em massa (exclusão lógica: permite excluir sem demissão prévia, preservando histórico no banco)
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
-
-    // 1. Validar se todos os selecionados estão demitidos
-    const nonTerminated = employees.filter(e => selectedIds.includes(e.id) && e.status !== 'TERMINATED');
-
-    if (nonTerminated.length > 0) {
-      toast({
-        title: "❌ Não é possível excluir em lote",
-        description: `Existem ${nonTerminated.length} funcionários selecionados que não estão demitidos. Apenas funcionários demitidos podem ser excluídos permanentemente.`,
-        variant: "destructive"
-      });
-      return;
-    }
-
-    // 2. Verificar pendências (dependentes/documentos/documentos gerados)
-    toast({
-      title: "🔍 Verificando pendências...",
-      description: "Vamos conferir se existem dados vinculados aos funcionários selecionados.",
-    });
-
-    const depsByEmployee = await Promise.all(selectedIds.map(async (id) => {
-      const deps = await employeeService.checkDeletionDependencies(id);
-      return { id, deps };
-    }));
-
-    const withDeps = depsByEmployee.filter(x => x.deps.hasDependencies);
-    const totalDependents = withDeps.reduce((acc, x) => acc + x.deps.dependentsCount, 0);
-    const totalDocuments = withDeps.reduce((acc, x) => acc + x.deps.documentsCount, 0);
-    const totalGenerated = withDeps.reduce((acc, x) => acc + x.deps.generatedDocsCount, 0);
 
     setConfirmConfig({
       open: true,
       title: '🗑️ Confirmar Exclusão em Massa',
-      description: withDeps.length > 0
-        ? `Existem pendências vinculadas aos funcionários selecionados.\n\nPendências encontradas:\n- Dependentes: ${totalDependents}\n- Documentos anexados: ${totalDocuments}\n- Documentos gerados: ${totalGenerated}\n\nAo confirmar, o sistema irá excluir TODAS as pendências e em seguida excluir definitivamente os ${selectedIds.length} funcionários.\n\n⚠️ Exclusão definitiva: todos serão removidos, perderá o histórico do funcionário e NÃO será possível restaurar.`
-        : `Tem certeza que deseja excluir permanentemente os ${selectedIds.length} funcionários selecionados? Esta ação é irreversível e removerá todos os dados do sistema.\n\n⚠️ Exclusão definitiva: perderá o histórico do funcionário e NÃO será possível restaurar.`,
+      description: `Tem certeza que deseja excluir os ${selectedIds.length} funcionários selecionados?\n\nOs colaboradores ainda ativos serão desligados automaticamente, desalocados dos postos, terão o acesso de usuário inativado e serão ocultados de todas as listagens e módulos, preservando todo o histórico de movimentações no banco de dados.`,
       variant: 'destructive',
       onConfirm: async () => {
         try {
           setBulkActionLoading(true);
-          if (withDeps.length > 0) {
-            // Excluir pendências de todos os selecionados antes do bulk-delete
-            for (const { id } of withDeps) {
-              await employeeService.deleteDeletionDependencies(id);
-            }
-          }
           await employeeService.bulkDeleteEmployees(selectedIds);
+          await queryClient.invalidateQueries({ queryKey: queryKeys.employees.all });
 
           toast({
             title: "✅ Sucesso",
-            description: `${selectedIds.length} funcionários excluídos permanentemente.`,
+            description: `${selectedIds.length} funcionários excluídos com sucesso. Os históricos foram preservados.`,
           });
 
           setSelectedIds([]);
@@ -1048,7 +966,7 @@ Para excluir este funcionário:
           console.error('Erro ao excluir em massa:', err);
           toast({
             title: "❌ Erro ao excluir",
-            description: err.message || "Não foi possível excluir os funcionários. Pode haver pendências adicionais vinculadas (ex.: folha, ponto, histórico, etc.).",
+            description: err.message || "Não foi possível excluir os funcionários selecionados.",
             variant: "destructive"
           });
         } finally {

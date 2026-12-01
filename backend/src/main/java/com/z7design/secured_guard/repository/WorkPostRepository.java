@@ -131,7 +131,7 @@ public interface WorkPostRepository extends JpaRepository<WorkPost, java.util.UU
            "SELECT 1 FROM visit_controls WHERE work_post_id = :id UNION ALL " +
            "SELECT 1 FROM work_schedules WHERE location_id = :id UNION ALL " +
            "SELECT 1 FROM rondas WHERE local_id = :id UNION ALL " +
-           "SELECT 1 FROM employees WHERE work_post_id = :id UNION ALL " +
+           "SELECT 1 FROM employees WHERE COALESCE(deleted, false) = false AND work_post_id = :id UNION ALL " +
            "SELECT 1 FROM employee_employment_periods WHERE work_post_id = :id UNION ALL " +
            "SELECT 1 FROM equipments WHERE work_post_id = :id UNION ALL " +
            "SELECT 1 FROM work_post_assignments WHERE work_post_id = :id UNION ALL " +

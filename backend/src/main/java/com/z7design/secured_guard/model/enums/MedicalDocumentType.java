@@ -11,6 +11,7 @@ public enum MedicalDocumentType {
     LICENCA_MATERNIDADE_PATERNIDADE,    // Licença-Maternidade e Paternidade
     LICENCA_GALA_MATRIMONIAL,           // Licença Gala ou Matrimonial
     TESTEMUNHA_JUDICIAL,                // Afastamento como Testemunha Judicial
+    JUSTICA_ELEITORAL,                  // Justiça Eleitoral (Eleições)
     PROCESSO_TRABALHISTA,               // Processo Trabalhista
     ATESTADO_OBITO,                     // Atestado de Óbito
     DECLARACAO_MEDICA,                  // Declaração Médica (legado/compatibilidade)

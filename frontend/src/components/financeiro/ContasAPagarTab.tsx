@@ -57,6 +57,17 @@ const ContasAPagarTab: React.FC = () => {
   const [anoSelecionado, setAnoSelecionado] = useState<number>(new Date().getFullYear());
   const [mesSelecionado, setMesSelecionado] = useState<number>(new Date().getMonth() + 1);
   const [contasFiltradas, setContasFiltradas] = useState<ContaAPagar[]>([]);
+
+  const anosDisponiveis = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const minYear = 2025;
+    const maxYear = Math.max(2030, currentYear + 4);
+    const years: number[] = [];
+    for (let y = minYear; y <= maxYear; y++) {
+      years.push(y);
+    }
+    return years;
+  }, []);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('TODOS');
   const [tipoFilter, setTipoFilter] = useState<string>('TODOS');
@@ -1145,8 +1156,8 @@ const ContasAPagarTab: React.FC = () => {
               {/* Seleção de Ano */}
               <div className="flex items-center gap-4">
                 <span className="text-white font-medium">Ano:</span>
-                <div className="flex gap-2">
-                  {[2025, 2026].map(ano => (
+                <div className="flex flex-wrap gap-2">
+                  {anosDisponiveis.map(ano => (
                     <Button
                       key={ano}
                       variant={ano === anoSelecionado ? "default" : "outline"}

@@ -42,7 +42,8 @@ public interface TimeRecordRepository extends JpaRepository<TimeRecord, UUID> {
             @Param("month") int month,
             @Param("year") int year);
 
-    Page<TimeRecord> findByStatusOrderByRecordedAtDesc(TimeRecord.RecordStatus status, Pageable pageable);
+    @Query("SELECT tr FROM TimeRecord tr WHERE COALESCE(tr.employee.deleted, false) = false AND tr.status = :status ORDER BY tr.recordedAt DESC")
+    Page<TimeRecord> findByStatusOrderByRecordedAtDesc(@Param("status") TimeRecord.RecordStatus status, Pageable pageable);
 
     @Query("SELECT tr FROM TimeRecord tr WHERE tr.employee.id = :employeeId " +
            "AND CAST(tr.recordedAt AS date) = :date AND tr.isManual = true ORDER BY tr.recordedAt ASC")

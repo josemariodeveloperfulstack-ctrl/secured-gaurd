@@ -553,6 +553,7 @@ export const ContasAPagarFormModal: React.FC<ContasAPagarFormModalProps> = ({
           categoria: initialData.categoria || '',
           subcategoriaId: initialData.subcategoriaId || '',
           employeeId: (() => {
+            if (initialData.employeeId) return initialData.employeeId;
             const catStr = (initialData.categoria || '').toUpperCase();
             const isRh = catStr.startsWith('01') || catStr.includes('PESSOAL') || catStr.includes('RH');
             return isRh ? (initialData.employeeId || '') : '';
@@ -715,8 +716,8 @@ export const ContasAPagarFormModal: React.FC<ContasAPagarFormModalProps> = ({
     return cod.startsWith('01') || nome.includes('PESSOAL') || nome.includes('RH');
   }, [selectedSubcategoria]);
 
-  // SÓ deve solicitar o funcionário quando escolher a conta 01 - pessoal / RH ou suas subcategorias
-  const requiresEmployee = Boolean(isRhCategory || isRhSubcategoria);
+  // SÓ deve solicitar o funcionário quando escolher a conta 01 - pessoal / RH, suas subcategorias, ou se já houver funcionário vinculado
+  const requiresEmployee = Boolean(isRhCategory || isRhSubcategoria || formData.employeeId);
   const requiresSupplier = !requiresEmployee;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -731,10 +732,10 @@ export const ContasAPagarFormModal: React.FC<ContasAPagarFormModalProps> = ({
       return;
     }
 
-    if (requiresSupplier && !formData.fornecedor && !formData.fornecedorId) {
+    if (requiresSupplier && !formData.fornecedorId) {
       toast({
         title: "Erro",
-        description: "Selecione o fornecedor da conta a pagar",
+        description: "Selecione um fornecedor cadastrado para a conta a pagar",
         variant: "destructive"
       });
       return;

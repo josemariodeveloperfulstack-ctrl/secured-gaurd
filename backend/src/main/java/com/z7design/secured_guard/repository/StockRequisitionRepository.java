@@ -25,6 +25,7 @@ public interface StockRequisitionRepository extends JpaRepository<StockRequisiti
             FROM StockRequisition r
             LEFT JOIN r.employee e
             LEFT JOIN r.requestedByUser u
+            WHERE COALESCE(e.deleted, false) = false
             ORDER BY r.createdAt DESC
             """)
     List<StockRequisitionListItemDTO> findAllListItems();
@@ -37,7 +38,7 @@ public interface StockRequisitionRepository extends JpaRepository<StockRequisiti
             FROM StockRequisition r
             LEFT JOIN r.employee e
             LEFT JOIN r.requestedByUser u
-            WHERE r.createdAt >= :start AND r.createdAt <= :end
+            WHERE COALESCE(e.deleted, false) = false AND r.createdAt >= :start AND r.createdAt <= :end
             ORDER BY r.createdAt DESC
             """)
     List<StockRequisitionListItemDTO> findAllListItemsCreatedBetween(
@@ -70,6 +71,7 @@ public interface StockRequisitionRepository extends JpaRepository<StockRequisiti
             LEFT JOIN FETCH r.requestedByUser
             LEFT JOIN FETCH r.approvedByUser
             LEFT JOIN FETCH r.deliveredByUser
+            WHERE COALESCE(e.deleted, false) = false
             ORDER BY r.createdAt ASC
             """)
     List<StockRequisition> findAllWithFullDetailsAsc();

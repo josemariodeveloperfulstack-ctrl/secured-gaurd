@@ -13,7 +13,7 @@ import java.util.UUID;
 @Repository
 public interface OperationalOccurrenceRepository extends JpaRepository<OperationalOccurrence, UUID> {
     
-    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee")
+    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee e WHERE COALESCE(e.deleted, false) = false")
     List<OperationalOccurrence> findAllWithRelationships();
     
     // Buscar ocorrências por funcionário
@@ -21,19 +21,19 @@ public interface OperationalOccurrenceRepository extends JpaRepository<Operation
     List<OperationalOccurrence> findByEmployeeIdOrderByDateDesc(@Param("employeeId") UUID employeeId);
     
     // Buscar ocorrências por tipo
-    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee WHERE o.type = :type ORDER BY o.date DESC")
+    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee e WHERE COALESCE(e.deleted, false) = false AND o.type = :type ORDER BY o.date DESC")
     List<OperationalOccurrence> findByTypeOrderByDateDesc(@Param("type") OperationalOccurrence.OccurrenceType type);
     
     // Buscar ocorrências por status
-    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee WHERE o.status = :status ORDER BY o.date DESC")
+    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee e WHERE COALESCE(e.deleted, false) = false AND o.status = :status ORDER BY o.date DESC")
     List<OperationalOccurrence> findByStatusOrderByDateDesc(@Param("status") OperationalOccurrence.OccurrenceStatus status);
     
     // Buscar ocorrências por prioridade
-    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee WHERE o.priority = :priority ORDER BY o.date DESC")
+    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee e WHERE COALESCE(e.deleted, false) = false AND o.priority = :priority ORDER BY o.date DESC")
     List<OperationalOccurrence> findByPriorityOrderByDateDesc(@Param("priority") OperationalOccurrence.OccurrencePriority priority);
     
     // Buscar ocorrências por período
-    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee WHERE o.date BETWEEN :startDate AND :endDate ORDER BY o.date DESC")
+    @Query("SELECT DISTINCT o FROM OperationalOccurrence o LEFT JOIN FETCH o.employee e WHERE COALESCE(e.deleted, false) = false AND o.date BETWEEN :startDate AND :endDate ORDER BY o.date DESC")
     List<OperationalOccurrence> findByDateBetweenOrderByDateDesc(@Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate);
     
     // Buscar ocorrências por funcionário e período

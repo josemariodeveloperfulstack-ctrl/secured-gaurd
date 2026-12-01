@@ -225,10 +225,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, java.util.UUID
     // Nota: manter assinaturas herdadas; o EntityGraph não altera nullability
     @Override
     @EntityGraph(attributePaths = {"supplier", "client", "contract", "unit", "subcategoria", "subcategoria.categoriaPai", "employee", "createdBy"})
+    @Query("SELECT i FROM Invoice i LEFT JOIN i.employee e WHERE (e IS NULL OR COALESCE(e.deleted, false) = false)")
     List<Invoice> findAll();
 
     @Override
     @EntityGraph(attributePaths = {"supplier", "client", "contract", "unit", "subcategoria", "subcategoria.categoriaPai", "employee", "createdBy"})
+    @Query("SELECT i FROM Invoice i LEFT JOIN i.employee e WHERE (e IS NULL OR COALESCE(e.deleted, false) = false)")
     Page<Invoice> findAll(@org.springframework.lang.NonNull Pageable pageable);
 
     // ---- Centros de Custo ----

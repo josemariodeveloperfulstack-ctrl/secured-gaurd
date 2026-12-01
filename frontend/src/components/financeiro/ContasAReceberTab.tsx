@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +40,17 @@ const ContasAReceberTab: React.FC = () => {
   const [anoSelecionado, setAnoSelecionado] = useState<number>(new Date().getFullYear());
   const [mesSelecionado, setMesSelecionado] = useState<number>(new Date().getMonth() + 1);
   const [contasFiltradas, setContasFiltradas] = useState<ContaAReceber[]>([]);
+
+  const anosDisponiveis = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const minYear = 2025;
+    const maxYear = Math.max(2030, currentYear + 4);
+    const years: number[] = [];
+    for (let y = minYear; y <= maxYear; y++) {
+      years.push(y);
+    }
+    return years;
+  }, []);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('TODOS');
   const [tipoFilter, setTipoFilter] = useState<string>('TODOS');
@@ -61,7 +72,7 @@ const ContasAReceberTab: React.FC = () => {
       setLoading(true);
       const data = await contasAReceberService.getContasAReceber();
       setContas(data);
-      
+
       // Calcular alertas de vencimento
       const hoje = new Date();
       const proximos7Dias = addDays(hoje, 7);
@@ -71,7 +82,7 @@ const ContasAReceberTab: React.FC = () => {
         !isBefore(conta.vencimento, hoje)
       );
       setAlertasVencimento(alertas);
-      
+
       // Calcular estatísticas
       const totalContas = data.length;
       const contasAbertas = data.filter(c => c.status === 'ABERTA').length;
@@ -114,8 +125,8 @@ const ContasAReceberTab: React.FC = () => {
       filtered = filtered.filter(conta =>
         conta && conta.descricao && conta.cliente &&
         (conta.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
-         conta.cliente.toLowerCase().includes(searchTerm.toLowerCase()) ||
-         conta.numeroFatura?.toLowerCase().includes(searchTerm.toLowerCase()))
+          conta.cliente.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          conta.numeroFatura?.toLowerCase().includes(searchTerm.toLowerCase()))
       );
     }
 
@@ -136,7 +147,7 @@ const ContasAReceberTab: React.FC = () => {
         const dataVencimento = new Date(conta.vencimento);
         if (isNaN(dataVencimento.getTime())) return false;
         return dataVencimento.getFullYear() === anoSelecionado &&
-               dataVencimento.getMonth() + 1 === mesSelecionado;
+          dataVencimento.getMonth() + 1 === mesSelecionado;
       } catch {
         return false;
       }
@@ -417,8 +428,8 @@ const ContasAReceberTab: React.FC = () => {
           {/* Seleção de Ano */}
           <div className="flex items-center gap-4">
             <span className="text-white font-medium">Ano:</span>
-            <div className="flex gap-2">
-              {[2025, 2026].map(ano => (
+            <div className="flex flex-wrap gap-2">
+              {anosDisponiveis.map(ano => (
                 <Button
                   key={ano}
                   variant={ano === anoSelecionado ? "default" : "outline"}

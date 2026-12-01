@@ -137,9 +137,8 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
       badges.push(
         <span
           key="readmitido"
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30 whitespace-nowrap ${
-            isMobile ? 'text-[9px]' : ''
-          }`}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30 whitespace-nowrap ${isMobile ? 'text-[9px]' : ''
+            }`}
         >
           Readmitido {employee.periodCount && employee.periodCount > 1 ? `(${employee.periodCount}º)` : ''}
         </span>
@@ -148,9 +147,8 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
       badges.push(
         <span
           key="vinculos"
-          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-300 border border-blue-500/30 whitespace-nowrap ${
-            isMobile ? 'text-[9px]' : ''
-          }`}
+          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-300 border border-blue-500/30 whitespace-nowrap ${isMobile ? 'text-[9px]' : ''
+            }`}
         >
           {employee.periodCount} Vínculos
         </span>
@@ -164,9 +162,8 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
       badges.push(
         <span
           key="promovido"
-          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap ${
-            isMobile ? 'text-[9px]' : ''
-          }`}
+          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap ${isMobile ? 'text-[9px]' : ''
+            }`}
         >
           {promoLabel}
         </span>
@@ -518,15 +515,13 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
                             Demitir Funcionário
                           </DropdownMenuItem>
                         )}
-                        {isTerminatedEmployee(employee) && (
-                          <DropdownMenuItem
-                            onClick={() => onDelete(employee)}
-                            className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Excluir Funcionário
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMenuItem
+                          onClick={() => onDelete(employee)}
+                          className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Excluir Funcionário
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -640,23 +635,9 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
                 )}
               </div>
 
-              {/* Status Specific Messages inside footer if not selected */}
+              {/* Ações inline no mobile quando não estiver em modo seleção */}
               {!isMobileSelectionMode && (
-                <div className="pt-2 border-t border-gray-600/20 flex items-center justify-between">
-                  <div className="flex-1">
-                    {!isTerminatedEmployee(employee) ? (
-                      <span className="text-[10px] text-orange-400/80 flex items-center">
-                        <AlertCircle className="h-2.5 w-2.5 mr-1" />
-                        Demitir para excluir
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-green-400/80 flex items-center">
-                        ✅ Elegível para exclusão
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Desktop-like inline actions for mobile when not in selection mode */}
+                <div className="pt-2 border-t border-gray-600/20 flex items-center justify-end">
                   <div className="flex gap-1">
                     <Button
                       variant="ghost"
@@ -695,11 +676,9 @@ export const FuncionariosTable: React.FC<FuncionariosTableProps> = ({
                             <UserMinus className="mr-2 h-3.5 w-3.5" /> Demitir
                           </DropdownMenuItem>
                         )}
-                        {isTerminatedEmployee(employee) && (
-                          <DropdownMenuItem onClick={() => onDelete(employee)} className="text-red-400 text-xs">
-                            <Trash2 className="mr-2 h-3.5 w-3.5" /> Excluir
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMenuItem onClick={() => onDelete(employee)} className="text-red-400 text-xs">
+                          <Trash2 className="mr-2 h-3.5 w-3.5" /> Excluir
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
