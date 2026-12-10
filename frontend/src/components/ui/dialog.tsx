@@ -27,10 +27,32 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+/**
+ * Detecta se o conteudo do dialogo possui um DialogDescription.
+ * Sem descricao, o Radix cria um aria-describedby apontando para um
+ * elemento inexistente e avisa no console.
+ */
+function hasDialogDescription(nodes: React.ReactNode): boolean {
+  return React.Children.toArray(nodes).some((node) => {
+    if (!React.isValidElement(node)) return false;
+    if (node.type === DialogPrimitive.Description || node.type === DialogDescription) {
+      return true;
+    }
+    const children = (node.props as { children?: React.ReactNode }).children;
+    return children ? hasDialogDescription(children) : false;
+  });
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => {
+  // So desativa o aria-describedby automatico quando nao ha descricao.
+  // Dialogos com DialogDescription mantem a associacao para leitores de tela.
+  const suppressDescriptionWarning =
+    !hasDialogDescription(children) && props["aria-describedby"] === undefined;
+
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -40,6 +62,7 @@ const DialogContent = React.forwardRef<
         className
       )}
       {...props}
+      {...(suppressDescriptionWarning ? { "aria-describedby": undefined } : {})}
     >
       {children}
       <DialogPrimitive.Close className="absolute right-4 top-4 z-10 rounded-full bg-black/50 text-white border border-white/40 shadow-lg opacity-100 transition-colors hover:bg-black/70 focus:outline-none focus:ring-2 focus:ring-white/80 focus:ring-offset-2 disabled:pointer-events-none">
@@ -48,7 +71,8 @@ const DialogContent = React.forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  );
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

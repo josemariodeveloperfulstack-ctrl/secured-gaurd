@@ -21,6 +21,8 @@ export interface WorkPost {
   requiredVigilantes?: number;
   primaryPositionId?: string;
   primaryPositionName?: string;
+  positionIds?: string[];
+  positionNames?: string[];
   workSchedule?: string;
   shiftStart?: string;
   shiftEnd?: string;
@@ -64,6 +66,8 @@ export interface CreateWorkPostRequest {
   responsibleId?: string;
   requiredVigilantes: number;
   primaryPositionId?: string;
+  /** Todos os cargos do setor; o primeiro e o cargo principal */
+  positionIds?: string[];
   workSchedule: string;
   shiftStart: string;
   shiftEnd: string;
@@ -120,6 +124,15 @@ function prepareWorkPostPayload(data: any): any {
   if ('clientId' in data) payload.clientId = sanitizeUUID(data.clientId);
   if ('companyId' in data) payload.companyId = sanitizeUUID(data.companyId);
   if ('primaryPositionId' in data) payload.primaryPositionId = sanitizeUUID(data.primaryPositionId);
+  if ('positionIds' in data) {
+    payload.positionIds = Array.isArray(data.positionIds)
+      ? data.positionIds.map((id: string) => sanitizeUUID(id)).filter(Boolean)
+      : [];
+    // O primeiro da lista e sempre o cargo principal
+    if (!payload.primaryPositionId && payload.positionIds.length > 0) {
+      payload.primaryPositionId = payload.positionIds[0];
+    }
+  }
   if ('contractId' in data) payload.contractId = sanitizeUUID(data.contractId);
   if ('responsibleId' in data) payload.responsibleId = sanitizeUUID(data.responsibleId);
 

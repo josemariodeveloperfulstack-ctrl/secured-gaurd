@@ -80,6 +80,9 @@ public class WorkPostDTO {
 
     @Schema(description = "ID do cargo principal do posto", example = "1")
     private java.util.UUID primaryPositionId;
+
+    @Schema(description = "IDs dos cargos do posto (o primeiro e o cargo principal)")
+    private List<java.util.UUID> positionIds;
     
     @Schema(description = "Escala de trabalho", example = "12x36")
     @NotBlank(message = "Escala de trabalho é obrigatória")
@@ -179,6 +182,9 @@ public class WorkPostDTO {
 
     @Schema(description = "Nome do cargo principal")
     private String primaryPositionName;
+
+    @Schema(description = "Nomes dos cargos do posto, na mesma ordem de positionIds")
+    private List<String> positionNames;
     
     @Schema(description = "Nome do responsável")
     private String responsibleName;

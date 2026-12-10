@@ -31,12 +31,6 @@ export interface CreateCompanyRequest {
   defaultEpis?: CompanyDefaultEPI[];
 }
 
-export const DEFAULT_GROUP_COMPANIES = [
-  { id: '8b63e5ce-0a98-490d-b11f-82990b3dc5be', name: 'PROMOVER TERCEIRIZAÇÃO & SERVIÇOS LTDA', sigla: 'TERC', status: 'ACTIVE' },
-  { id: '9c74f6df-1b09-501e-c22f-93001c4ed6cf', name: 'PROMOVER VIGILÂNCIA PATRIMONIAL LTDA', sigla: 'VIG', status: 'ACTIVE' },
-  { id: '0d85a7ee-2c10-612f-d33a-04112d5fe7da', name: 'PROMOVER ADMINISTRAÇÃO & GESTÃO LTDA', sigla: 'ADM', status: 'ACTIVE' }
-];
-
 export const companyService = {
   async createCompany(data: CreateCompanyRequest) {
     const response = await api.post('/api/companies', data);
@@ -47,14 +41,16 @@ export const companyService = {
     try {
       const response = await api.get('/api/companies');
       const list = (response.data as Array<any>) ?? [];
-      if (Array.isArray(list) && list.length > 0) {
+      if (Array.isArray(list)) {
         return list;
       }
-      console.warn('API /api/companies retornou lista vazia. Utilizando empresas padrão do grupo.');
-      return DEFAULT_GROUP_COMPANIES;
+      console.warn('API /api/companies retornou um formato inesperado.');
+      return [];
     } catch (err: any) {
-      console.warn('Erro ao carregar empresas via API, utilizando empresas padrão do grupo:', err?.response?.status, err?.message);
-      return DEFAULT_GROUP_COMPANIES;
+      // Nunca retornar empresas "fake": os IDs fixos nao existem no backend
+      // e quebram qualquer operacao que envie companyId (ex.: cadastro de cliente).
+      console.warn('Erro ao carregar empresas via API:', err?.response?.status, err?.message);
+      return [];
     }
   },
 
@@ -63,14 +59,8 @@ export const companyService = {
   },
 
   async getCompanyById(id: string) {
-    try {
-      const response = await api.get(`/api/companies/${id}`);
-      return response.data;
-    } catch (err) {
-      const fallback = DEFAULT_GROUP_COMPANIES.find(c => c.id === id);
-      if (fallback) return fallback;
-      throw err;
-    }
+    const response = await api.get(`/api/companies/${id}`);
+    return response.data;
   },
 
   async updateCompany(id: string, data: Partial<CreateCompanyRequest>) {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Plus } from 'lucide-react';
+import { X, Sparkles, Plus, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -65,6 +65,7 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     companyId: '',
     requiredVigilantes: 1,
     primaryPositionId: '',
+    positionIds: [],
     workSchedule: '',
     shiftStart: '',
     shiftEnd: '',
@@ -325,6 +326,8 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
   const isPromoverVigilancia = normalizeText(selectedCompany?.name).includes('PROMOVER VIGILANCIA PATRIMONIAL');
   const nonVigilantePositions = positions.filter((position) => !normalizeText(position.name).includes('VIGILANTE'));
   const vigilantePosition = positions.find((position) => normalizeText(position.name).includes('VIGILANTE'));
+  const selectedPositionIds = formData.positionIds || [];
+  const availablePositions = isPromoverVigilancia ? positions : nonVigilantePositions;
 
   useEffect(() => {
     if (!open) {
@@ -378,6 +381,9 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
         responsibleId: workPost.responsibleId,
         requiredVigilantes: workPost.requiredVigilantes,
         primaryPositionId: workPost.primaryPositionId,
+        positionIds: workPost.positionIds?.length
+          ? workPost.positionIds
+          : (workPost.primaryPositionId ? [workPost.primaryPositionId] : []),
         workSchedule: workPost.workSchedule,
         shiftStart: workPost.shiftStart,
         shiftEnd: workPost.shiftEnd,
@@ -481,10 +487,10 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
       return;
     }
 
-    if (!isPromoverVigilancia && !formData.primaryPositionId) {
+    if (!formData.positionIds?.length) {
       toast({
         title: "Erro",
-        description: "Selecione o cargo principal do posto",
+        description: "Selecione ao menos um cargo para o setor",
         variant: "destructive",
       });
       return;
@@ -540,26 +546,53 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     }));
   };
 
+  const handleTogglePosition = (positionId: string, checked: boolean) => {
+    setFormData((prev) => {
+      const current = prev.positionIds || [];
+      const next = checked
+        ? (current.includes(positionId) ? current : [...current, positionId])
+        : current.filter((id) => id !== positionId);
+      return { ...prev, positionIds: next, primaryPositionId: next[0] || '' };
+    });
+  };
+
+  const handleSetPrimaryPosition = (positionId: string) => {
+    setFormData((prev) => {
+      const next = [positionId, ...(prev.positionIds || []).filter((id) => id !== positionId)];
+      return { ...prev, positionIds: next, primaryPositionId: positionId };
+    });
+  };
+
   useEffect(() => {
     if (!formData.companyId) {
       return;
     }
 
     if (isPromoverVigilancia) {
-      setFormData((prev) => ({
-        ...prev,
-        primaryPositionId: vigilantePosition?.id || prev.primaryPositionId || ''
-      }));
+      // A VIG pode ter varios cargos; sugere Vigilante quando nada foi escolhido
+      setFormData((prev) => {
+        if (prev.positionIds?.length) return prev;
+        return {
+          ...prev,
+          positionIds: vigilantePosition?.id ? [vigilantePosition.id] : [],
+          primaryPositionId: vigilantePosition?.id || ''
+        };
+      });
       return;
     }
 
-    if (prevIsVigilanteOnly(formData.primaryPositionId, positions)) {
-      setFormData((prev) => ({
+    // Nas demais empresas, Vigilante e um cargo exclusivo da VIG
+    setFormData((prev) => {
+      const current = prev.positionIds || [];
+      const filtered = current.filter((id) => !prevIsVigilanteOnly(id, positions));
+      if (filtered.length === current.length) return prev;
+      return {
         ...prev,
-        primaryPositionId: ''
-      }));
-    }
-  }, [formData.companyId, isPromoverVigilancia, vigilantePosition?.id, formData.primaryPositionId, positions]);
+        positionIds: filtered,
+        primaryPositionId: filtered[0] || ''
+      };
+    });
+  }, [formData.companyId, isPromoverVigilancia, vigilantePosition?.id, positions]);
 
   const prevIsVigilanteOnly = (positionId?: string, allPositions: Position[] = []) => {
     if (!positionId) {
@@ -734,33 +767,55 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
               )}
             </div>
 
-            {!isPromoverVigilancia && (
-              <div className="space-y-2">
-                <Label htmlFor="primaryPositionId">Cargo Principal *</Label>
-                <Select
-                  value={formData.primaryPositionId || ''}
-                  onValueChange={(value) => handleInputChange('primaryPositionId', value)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o cargo do posto" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {nonVigilantePositions.map((position) => (
-                      <SelectItem key={position.id} value={position.id}>
-                        {position.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="space-y-2 md:col-span-2">
+              <Label>Cargos do Setor *</Label>
+              <p className="text-xs text-muted-foreground">
+                Selecione um ou mais cargos. O primeiro é o Cargo Principal.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border p-3 max-h-44 overflow-y-auto">
+                {availablePositions.map((position) => (
+                  <label
+                    key={position.id}
+                    className="flex items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-muted/50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedPositionIds.includes(position.id)}
+                      onChange={(e) => handleTogglePosition(position.id, e.target.checked)}
+                      className="h-4 w-4 accent-red-600"
+                    />
+                    <span>{position.name}</span>
+                  </label>
+                ))}
               </div>
-            )}
 
-            {isPromoverVigilancia && (
-              <div className="space-y-2">
-                <Label>Cargo Principal</Label>
-                <Input value={vigilantePosition?.name || 'Vigilante'} disabled />
-              </div>
-            )}
+              {selectedPositionIds.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selectedPositionIds.map((positionId, index) => {
+                    const position = positions.find((p) => p.id === positionId);
+                    return (
+                      <Badge key={positionId} variant="secondary" className="text-xs flex items-center gap-1.5 py-1 px-2.5">
+                        <span>{index === 0 ? 'Principal: ' : ''}{position?.name || positionId}</span>
+                        {index > 0 && (
+                          <button
+                            type="button"
+                            title="Tornar cargo principal"
+                            onClick={() => handleSetPrimaryPosition(positionId)}
+                            className="hover:text-foreground"
+                          >
+                            <Star className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <X
+                          className="h-3.5 w-3.5 cursor-pointer opacity-70 hover:opacity-100"
+                          onClick={() => handleTogglePosition(positionId, false)}
+                        />
+                      </Badge>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Cliente - Só exibe se não houver um ID forçado */}

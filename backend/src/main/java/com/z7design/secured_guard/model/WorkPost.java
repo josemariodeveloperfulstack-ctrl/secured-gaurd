@@ -23,7 +23,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "client", "contract", "responsible", "nrs", "epis", "trainings", "workSchedules"})
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "client", "contract", "responsible", "nrs", "epis", "trainings", "workSchedules", "positions"})
 public class WorkPost {
     
     @Id
@@ -92,6 +92,20 @@ public class WorkPost {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "primary_position_id")
     private Position primaryPosition;
+
+    /**
+     * Todos os cargos do posto. O primeiro da lista e o cargo principal
+     * (espelhado em primaryPosition para manter compatibilidade).
+     */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "work_post_positions",
+            joinColumns = @JoinColumn(name = "work_post_id"),
+            inverseJoinColumns = @JoinColumn(name = "position_id")
+    )
+    @OrderColumn(name = "position_order")
+    @Builder.Default
+    private List<Position> positions = new ArrayList<>();
     
     @Column(nullable = false)
     private String workSchedule; // Escala: 12x36, 6x1, etc.

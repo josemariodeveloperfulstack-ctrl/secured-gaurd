@@ -146,7 +146,24 @@ const WorkPostViewModal: React.FC<WorkPostViewModalProps> = ({
                   <p>{workPost.primaryPositionName}</p>
                 </div>
               )}
+
+              {workPost.positionNames && workPost.positionNames.length > 1 && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-600">Cargos do Setor</label>
+                  <div className="flex flex-wrap gap-2">
+                    {workPost.positionNames.map((name, index) => (
+                      <span
+                        key={`${name}-${index}`}
+                        className="rounded-full bg-muted px-3 py-1 text-xs"
+                      >
+                        {name}{index === 0 ? ' (Principal)' : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               
+
               {workPost.description && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-600">Descrição</label>

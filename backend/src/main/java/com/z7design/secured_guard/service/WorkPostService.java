@@ -38,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -304,6 +306,29 @@ public class WorkPostService {
                 .toList();
     }
 
+    /**
+     * Resolve os cargos do posto. O primeiro cargo da lista e sempre o principal.
+     * Mantem compatibilidade com clientes que enviam apenas primaryPositionId.
+     */
+    private List<Position> resolvePositions(WorkPostDTO workPostDTO) {
+        LinkedHashSet<UUID> orderedIds = new LinkedHashSet<>();
+        if (workPostDTO.getPrimaryPositionId() != null) {
+            orderedIds.add(workPostDTO.getPrimaryPositionId());
+        }
+        if (workPostDTO.getPositionIds() != null) {
+            workPostDTO.getPositionIds().stream()
+                    .filter(id -> id != null)
+                    .forEach(orderedIds::add);
+        }
+
+        List<Position> result = new ArrayList<>();
+        for (UUID id : orderedIds) {
+            result.add(positionRepository.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Cargo não encontrado com ID: " + id)));
+        }
+        return result;
+    }
+
     // Métodos de criação e atualização
     public WorkPost createWorkPost(WorkPostDTO workPostDTO) {
         // Validar se o código do posto já existe
@@ -328,12 +353,9 @@ public class WorkPostService {
                     .orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com ID: " + workPostDTO.getCompanyId()));
         }
 
-        Position primaryPosition = null;
-        if (workPostDTO.getPrimaryPositionId() != null) {
-            primaryPosition = positionRepository.findById(workPostDTO.getPrimaryPositionId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Cargo principal não encontrado com ID: " + workPostDTO.getPrimaryPositionId()));
-        }
-        
+        List<Position> positions = resolvePositions(workPostDTO);
+        Position primaryPosition = positions.isEmpty() ? null : positions.get(0);
+
         // Buscar o responsável (se informado)
         User responsible = null;
         if (workPostDTO.getResponsibleId() != null) {
@@ -347,6 +369,7 @@ public class WorkPostService {
         workPost.setCompany(company);
         workPost.setContract(contract);
         workPost.setPrimaryPosition(primaryPosition);
+        workPost.setPositions(new ArrayList<>(positions));
         workPost.setResponsible(responsible);
         workPost.setStatus(workPostDTO.getStatus() != null ? workPostDTO.getStatus() : WorkPostStatus.EM_IMPLANTACAO);
         workPost.setCreatedAt(LocalDateTime.now());
@@ -394,12 +417,9 @@ public class WorkPostService {
                     .orElseThrow(() -> new ResourceNotFoundException("Empresa não encontrada com ID: " + workPostDTO.getCompanyId()));
         }
 
-        Position primaryPosition = null;
-        if (workPostDTO.getPrimaryPositionId() != null) {
-            primaryPosition = positionRepository.findById(workPostDTO.getPrimaryPositionId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Cargo principal não encontrado com ID: " + workPostDTO.getPrimaryPositionId()));
-        }
-        
+        List<Position> positions = resolvePositions(workPostDTO);
+        Position primaryPosition = positions.isEmpty() ? null : positions.get(0);
+
         // Buscar o responsável (se informado)
         User responsible = null;
         if (workPostDTO.getResponsibleId() != null) {
@@ -413,6 +433,7 @@ public class WorkPostService {
         existingWorkPost.setCompany(company);
         existingWorkPost.setContract(contract);
         existingWorkPost.setPrimaryPosition(primaryPosition);
+        existingWorkPost.setPositions(new ArrayList<>(positions));
         existingWorkPost.setResponsible(responsible);
         existingWorkPost.setUpdatedAt(LocalDateTime.now());
         
@@ -643,7 +664,34 @@ public class WorkPostService {
         } catch (Exception e) {
             log.warn("Erro ao processar cargo principal do WorkPost {}: {}", workPost.getId(), e.getMessage());
         }
-        
+
+        try {
+            List<Position> wpPositions = workPost.getPositions();
+            if (wpPositions != null && !wpPositions.isEmpty()) {
+                List<UUID> ids = new ArrayList<>();
+                List<String> names = new ArrayList<>();
+                for (Position position : wpPositions) {
+                    if (position == null) continue;
+                    ids.add(position.getId());
+                    names.add(position.getName());
+                }
+                if (!ids.isEmpty()) {
+                    dto.setPositionIds(ids);
+                    dto.setPositionNames(names);
+                    // Garante que o cargo principal continua sendo o primeiro
+                    dto.setPrimaryPositionId(ids.get(0));
+                    dto.setPrimaryPositionName(names.get(0));
+                }
+            } else if (dto.getPrimaryPositionId() != null) {
+                dto.setPositionIds(List.of(dto.getPrimaryPositionId()));
+                dto.setPositionNames(dto.getPrimaryPositionName() == null
+                        ? List.of()
+                        : List.of(dto.getPrimaryPositionName()));
+            }
+        } catch (Exception e) {
+            log.warn("Erro ao processar cargos do WorkPost {}: {}", workPost.getId(), e.getMessage());
+        }
+
         return dto;
     }
     
@@ -738,6 +786,8 @@ public class WorkPostService {
             dto.setContractId(null);
             dto.setPrimaryPositionId(null);
             dto.setPrimaryPositionName("N/A");
+            dto.setPositionIds(List.of());
+            dto.setPositionNames(List.of());
             dto.setResponsibleId(null);
             dto.setResponsibleName("N/A");
             return dto;

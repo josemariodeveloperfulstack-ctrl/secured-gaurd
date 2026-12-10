@@ -14,7 +14,7 @@ import {
 import { Client, ClientFormData, ClientStatus } from '@/types/client';
 import { clientService } from '@/services/clientService';
 import { workPostService, WorkPost } from '@/services/workPostService';
-import { companyService, DEFAULT_GROUP_COMPANIES } from '@/services/companyService';
+import { companyService } from '@/services/companyService';
 import { useToast } from '@/hooks/use-toast';
 import WorkPostFormModal from '@/components/postos/WorkPostFormModal';
 import WorkPostViewModal from '@/components/postos/WorkPostViewModal';
@@ -143,6 +143,8 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [loadingCep, setLoadingCep] = useState(false);
   const [companies, setCompanies] = useState<Array<{ id: string; name: string; sigla?: string }>>([]);
+  const [companiesError, setCompaniesError] = useState<string | null>(null);
+  const [companiesReloadKey, setCompaniesReloadKey] = useState(0);
 
   const handleTogglePostStatus = async (post: WorkPost) => {
     const newStatus = post.status === 'ATIVO' ? 'INATIVO' : 'ATIVO';
@@ -289,19 +291,25 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
     const loadCompanies = async () => {
       try {
         const data = await companyService.getAllCompanies();
-        const list = Array.isArray(data) && data.length > 0 ? data : DEFAULT_GROUP_COMPANIES;
+        const list = Array.isArray(data) ? data : [];
         const ordered = [...list].sort((a, b) =>
           `${a.sigla || a.name || ''}`.localeCompare(`${b.sigla || b.name || ''}`, 'pt-BR', { sensitivity: 'base' })
         );
         setCompanies(ordered);
+        setCompaniesError(
+          ordered.length === 0
+            ? 'Nenhuma empresa cadastrada. Cadastre uma empresa antes de criar um cliente.'
+            : null
+        );
       } catch (error) {
         console.error('Erro ao carregar empresas para o cliente:', error);
-        setCompanies(DEFAULT_GROUP_COMPANIES);
+        setCompanies([]);
+        setCompaniesError('Não foi possível carregar as empresas. Tente novamente.');
       }
     };
 
     void loadCompanies();
-  }, [isOpen]);
+  }, [isOpen, companiesReloadKey]);
 
   useEffect(() => {
     setActiveClient(client);
@@ -396,6 +404,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
 
     return {
       ...formData,
+      name: formData.name?.trim(),
       cnpj: formData.cnpj.replace(/\D/g, ''),
       companyId,
       email: normalizeOptionalEmail(formData.email),
@@ -431,6 +440,15 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
       console.log('[DEBUG] ClientFormModal - Dados do formulário:', formData);
 
       const cleanData = buildClientPayload();
+      if (!cleanData.name || !String(cleanData.name).trim()) {
+        toast({
+          title: "Nome obrigatório",
+          description: "Informe o nome da empresa cliente antes de salvar.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
       if (!cleanData.companyId) {
         toast({
           title: "Empresa obrigatória",
@@ -487,7 +505,12 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
     } catch (error: any) {
       console.error('[ERROR] ClientFormModal - Erro ao salvar cliente:', error);
       console.error('[ERROR] ClientFormModal - Response data:', error.response?.data);
+      const fieldErrors = error.response?.data?.fieldErrors;
+      const fieldMessage = fieldErrors && typeof fieldErrors === 'object'
+        ? Object.values(fieldErrors).find((msg) => Boolean(msg))
+        : null;
       const apiMessage =
+        fieldMessage ||
         error.response?.data?.message ||
         error.response?.data?.error ||
         (typeof error.response?.data === 'string' ? error.response.data : null);
@@ -631,7 +654,21 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
                       Empresa Vinculada <span className="text-seguranca-red">*</span>
                     </Label>
                     <p className="text-xs text-gray-500">Selecione uma empresa do grupo (obrigatório).</p>
-                    
+
+                    {companiesError && (
+                      <div className="flex items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2">
+                        <span className="text-xs text-amber-300">{companiesError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setCompaniesReloadKey((key) => key + 1)}
+                          className="flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-white"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Tentar novamente
+                        </button>
+                      </div>
+                    )}
+
                     {/* Lista de Checkboxes de Empresas */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border border-gray-600/60 rounded-lg p-3 bg-seguranca-black/70">
                       {companies.map((company) => {
