@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StandardLayout } from '@/components/StandardLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -29,82 +29,82 @@ const Clientes: React.FC = () => {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | undefined>();
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const requestSeqRef = useRef(0);
+  const lastGoodPageRef = useRef(0);
 
   const { toast } = useToast();
   useGSAP();
 
-  // Load clients
+  // Load clients — ignora respostas de requisicoes antigas (evita paginacao inconsistente)
   const loadClients = async (params: ClientSearchParams = {}) => {
+    const requestId = ++requestSeqRef.current;
     setIsLoading(true);
     try {
       const response = await clientService.getClients(params);
-      setClients(response.content);
-      setTotalPages(response.totalPages);
-      setTotalElements(response.totalElements);
+      if (requestId !== requestSeqRef.current) return;
+      setClients(response.content || []);
+      setTotalPages(response.totalPages ?? 0);
+      setTotalElements(response.totalElements ?? 0);
+      lastGoodPageRef.current = params.page ?? 0;
     } catch (error: any) {
+      if (requestId !== requestSeqRef.current) return;
+      // Mantem pagina e dados coerentes se a requisicao falhou
+      setCurrentPage(lastGoodPageRef.current);
       console.error("Frontend: Error loading clients:", error);
       toast({
         title: "Erro",
-        description: error.response?.data?.message || "Erro ao carregar clientes",
+        description: error.response?.data?.message || error.message || "Erro ao carregar clientes",
         variant: "destructive",
       });
     } finally {
-      setIsLoading(false);
+      if (requestId === requestSeqRef.current) setIsLoading(false);
     }
   };
 
-  // Debounce search so typing immediately filters
+  // Fonte unica de verdade: busca, filtro, pagina e refresh
   useEffect(() => {
     const handler = setTimeout(() => {
-      setCurrentPage(0);
       loadClients({
         searchTerm: searchTerm.trim() || undefined,
         status: statusFilter === 'all' ? undefined : statusFilter,
-        page: 0
+        page: currentPage
       });
-    }, 350);
+    }, searchTerm ? 350 : 0);
 
     return () => clearTimeout(handler);
-  }, [searchTerm, statusFilter]);
+  }, [searchTerm, statusFilter, currentPage, refreshKey]);
 
-  // Client-side instant filter for instantaneous UI feedback
-  const displayedClients = useMemo(() => {
-    if (!searchTerm.trim()) return clients;
-    const term = searchTerm.trim().toLowerCase();
-    const cleanDigits = term.replace(/\D/g, '');
-    return clients.filter((c) => {
-      const nameMatch = (c.name || '').toLowerCase().includes(term);
-      const emailMatch = (c.email || '').toLowerCase().includes(term);
-      const contactMatch = (c.contactName || '').toLowerCase().includes(term);
-      const cnpjRaw = (c.cnpj || '').toLowerCase();
-      const cnpjClean = cnpjRaw.replace(/\D/g, '');
-      const cnpjMatch = cnpjRaw.includes(term) || (cleanDigits.length >= 2 && cnpjClean.includes(cleanDigits));
-      return nameMatch || emailMatch || contactMatch || cnpjMatch;
-    });
-  }, [clients, searchTerm]);
+  // Se um filtro reduziu o numero de paginas, volta para uma pagina valida
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages - 1) {
+      setCurrentPage(totalPages - 1);
+    }
+  }, [totalPages, currentPage]);
 
   // Handle search
   const handleSearch = () => {
     setCurrentPage(0);
-    loadClients({ searchTerm: searchTerm.trim() || undefined, status: statusFilter === 'all' ? undefined : statusFilter, page: 0 });
+    setRefreshKey((key) => key + 1);
   };
 
   // Handle status filter
   const handleStatusFilter = (status: string) => {
     setStatusFilter(status as ClientStatus | 'all');
     setCurrentPage(0);
-    loadClients({ searchTerm, status: status === 'all' ? undefined : status as ClientStatus, page: 0 });
   };
 
   // Handle page change
   const handlePageChange = (page: number) => {
+    if (page < 0 || (totalPages > 0 && page >= totalPages)) return;
     setCurrentPage(page);
-    loadClients({ searchTerm, status: statusFilter === 'all' ? undefined : statusFilter, page });
   };
 
   // Handle form success
   const handleFormSuccess = async (client?: Client) => {
-    await loadClients();
+    // Recarrega mantendo busca/filtro/pagina atuais
+    setCurrentPage(0);
+    setRefreshKey((key) => key + 1);
 
     // Se um novo cliente foi criado, enviar notificação
     if (client && !selectedClient) {
@@ -240,7 +240,7 @@ const Clientes: React.FC = () => {
         title: "Cliente excluído",
         description: "Cliente excluído com sucesso!",
       });
-      loadClients();
+      setRefreshKey((key) => key + 1);
     } catch (error: any) {
       toast({
         title: "Erro",
@@ -258,7 +258,7 @@ const Clientes: React.FC = () => {
 
   // Handle refresh
   const handleRefresh = () => {
-    loadClients();
+    setRefreshKey((key) => key + 1);
   };
 
   // Handle report generation
@@ -486,7 +486,7 @@ const Clientes: React.FC = () => {
         {/* Clients Table */}
         <Card className="bg-gradient-to-br from-seguranca-graphite/80 to-seguranca-black/60 border-gray-600/30 p-8 shadow-2xl backdrop-blur-sm mt-6" data-animate="fadeUp">
           <ClientsTable
-            clients={displayedClients}
+            clients={clients}
             onEdit={handleEditClient}
             onDelete={handleDeleteClient}
             onView={handleViewClient}
