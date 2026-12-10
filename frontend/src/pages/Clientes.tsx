@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { useToast } from '@/hooks/use-toast';
 import { useGSAP } from '@/hooks/use-gsap';
-import { Search, Plus, RefreshCw, Building2, Users, CheckCircle2, Clock, XCircle, AlertCircle, FileText } from 'lucide-react';
+import { Search, Plus, RefreshCw, Building2, Users, CheckCircle2, Clock, XCircle, AlertCircle, FileText, X } from 'lucide-react';
 import { clientService } from '@/services/clientService';
 import { notificationService } from '@/services/notificationService';
 import { Client, ClientStatus, ClientSearchParams } from '@/types/client';
