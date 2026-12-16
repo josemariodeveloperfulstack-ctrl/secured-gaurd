@@ -1,47 +1,85 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { ToastAction } from '@/components/ui/toast';
+
+const BUILD_CHECK_INTERVAL_MS = 60 * 1000; // 1 minuto
+
+async function clearBrowserCachesAndReload() {
+  try {
+    if ('caches' in window) {
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map((name) => caches.delete(name)));
+    }
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((reg) => reg.update().catch(() => undefined)));
+    }
+  } catch (err) {
+    console.debug('[AppUpdate] Falha ao limpar caches:', err);
+  }
+  window.location.reload();
+}
 
 /**
- * Componente que detecta quando uma nova versão do app está disponível
- * (PWA / Service Worker) e exibe um toast para o usuário atualizar.
- * Evita necessidade de pressionar F5 ou Ctrl+Shift+R manualmente.
- * Em produção (incl. CI) o Service Worker é registrado e o cache/atualização funcionam.
+ * Detecta automaticamente novos deploys (via Service Worker e /version.json),
+ * limpa os caches do navegador/PWA e recarrega a aplicação sem exigir Ctrl+Shift+R.
  */
 export const AppUpdateNotifier: React.FC = () => {
   const { toast } = useToast();
+  const reloadingRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!('serviceWorker' in navigator)) return;
+
+    const triggerAutoUpdate = async (updater?: (reloadPage?: boolean) => Promise<void>) => {
+      if (reloadingRef.current) return;
+      reloadingRef.current = true;
+
+      toast({
+        title: 'Atualizando sistema...',
+        description: 'Uma nova versão foi publicada. Aplicando atualização automaticamente.',
+        duration: 4000,
+      });
+
+      if (updater) {
+        try {
+          if ('caches' in window) {
+            const cacheNames = await caches.keys();
+            await Promise.all(cacheNames.map((name) => caches.delete(name)));
+          }
+          await updater(true);
+          return;
+        } catch {
+          // fallback para reload completo abaixo
+        }
+      }
+      await clearBrowserCachesAndReload();
+    };
+
+    const checkDeployedVersion = async () => {
+      if (import.meta.env.DEV || reloadingRef.current) return;
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { buildId?: string };
+        if (data?.buildId && typeof __APP_BUILD_ID__ === 'string' && data.buildId !== __APP_BUILD_ID__) {
+          await triggerAutoUpdate();
+        }
+      } catch {
+        // ignora erros transitórios de rede
+      }
+    };
 
     const registerPWA = async () => {
+      if (!('serviceWorker' in navigator)) return;
       try {
         const { registerSW } = await import('virtual:pwa-register');
         const updater = registerSW({
           immediate: true,
           onNeedRefresh() {
-            toast({
-              title: 'Nova versão disponível',
-              description: 'Uma atualização do sistema está disponível. Clique em "Atualizar" para aplicar as mudanças.',
-              duration: 60000,
-              variant: 'default',
-              action: (
-                <ToastAction
-                  altText="Atualizar agora"
-                  onClick={() => updater(true)}
-                >
-                  Atualizar
-                </ToastAction>
-              ),
-            });
-          },
-          onOfflineReady() {
-            toast({
-              title: 'Pronto para uso offline',
-              description: 'O aplicativo pode ser usado sem conexão.',
-              duration: 3000,
-            });
+            void triggerAutoUpdate(updater);
           },
           onRegistered(registration) {
             if (import.meta.env.DEV) return;
@@ -50,7 +88,7 @@ export const AppUpdateNotifier: React.FC = () => {
                 registration.update().catch((err: unknown) => {
                   console.debug('[PWA] Falha silenciosa ao verificar atualização do SW:', err);
                 });
-              }, 60 * 60 * 1000);
+              }, 2 * 60 * 1000);
             }
           },
           onRegisterError(error) {
@@ -66,7 +104,29 @@ export const AppUpdateNotifier: React.FC = () => {
       }
     };
 
-    registerPWA();
+    void registerPWA();
+    void checkDeployedVersion();
+
+    const versionInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkDeployedVersion();
+      }
+    }, BUILD_CHECK_INTERVAL_MS);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkDeployedVersion();
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      window.clearInterval(versionInterval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, [toast]);
 
   return null;

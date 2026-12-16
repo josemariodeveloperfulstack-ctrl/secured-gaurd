@@ -1,5 +1,6 @@
 package com.z7design.secured_guard.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.z7design.secured_guard.model.enums.WorkPostStatus;
 import com.z7design.secured_guard.model.enums.WorkPostType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -90,22 +91,28 @@ public class WorkPostDTO {
     
     @Schema(description = "Horário de início do turno", example = "18:00")
     @NotNull(message = "Horário de início é obrigatório")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime shiftStart;
     
     @Schema(description = "Horário de fim do turno", example = "06:00")
     @NotNull(message = "Horário de fim é obrigatório")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime shiftEnd;
 
     @Schema(description = "Início do turno diurno", example = "06:00")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime dayShiftStart;
 
     @Schema(description = "Fim do turno diurno", example = "18:00")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime dayShiftEnd;
 
     @Schema(description = "Início do turno noturno", example = "18:00")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime nightShiftStart;
 
     @Schema(description = "Fim do turno noturno", example = "06:00")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime nightShiftEnd;
 
     @Schema(description = "Descrição do turno", example = "18:00 às 06:00")

@@ -7,8 +7,22 @@ import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  const buildId = process.env.VITE_BUILD_ID || `${Date.now()}`;
+
+  const versionFilePlugin = () => ({
+    name: 'secured-guard-version-json',
+    generateBundle(this: { emitFile: (file: { type: 'asset'; fileName: string; source: string }) => void }) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ buildId, builtAt: new Date().toISOString() }),
+      });
+    },
+  });
+
   const plugins = [
     react(),
+    versionFilePlugin(),
     // ...(mode === 'development' ? [componentTagger()] : []),
     VitePWA({
       registerType: 'autoUpdate', // Atualiza automaticamente no background
@@ -55,31 +69,27 @@ export default defineConfig(({ mode }) => {
         cleanupOutdatedCaches: true,
         // Evita que o SW intercepte navegações que devem ir direto à rede.
         navigateFallback: null,
-        navigateFallbackDenylist: [/^\/api/, /^\/ws/, /^\/email-marketing/],
+        navigateFallbackDenylist: [/^\/api/, /^\/ws/, /^\/email-marketing/, /^\/version\.json/],
         runtimeCaching: [
-          // Bundles JS: NetworkFirst com janela curta (1h) para que novas
-          // versões sejam pegas rapidamente após deploy.
+          // version.json sempre vem direto da rede para detectar novos deploys imediatamente
+          {
+            urlPattern: /\/version\.json$/,
+            handler: 'NetworkOnly',
+          },
+          // Bundles JS com hash no nome: NetworkOnly evita servir chunks antigos após deploy
           {
             urlPattern: /\.js$/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'js-cache',
-              expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 60 * 60, // 1 hora
-              },
-              cacheableResponse: { statuses: [0, 200] },
-            },
+            handler: 'NetworkOnly',
           },
-          // CSS pode ser cacheado de forma mais agressiva (StaleWhileRevalidate)
+          // CSS pode usar NetworkFirst curto para não manter estilos antigos após deploy
           {
             urlPattern: /\.css$/,
-            handler: 'StaleWhileRevalidate',
+            handler: 'NetworkFirst',
             options: {
               cacheName: 'css-cache',
               expiration: {
                 maxEntries: 30,
-                maxAgeSeconds: 60 * 60 * 24, // 24h
+                maxAgeSeconds: 60 * 60, // 1 hora
               },
             },
           },
@@ -257,6 +267,7 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       global: 'window',
+      __APP_BUILD_ID__: JSON.stringify(buildId),
     },
   };
 });

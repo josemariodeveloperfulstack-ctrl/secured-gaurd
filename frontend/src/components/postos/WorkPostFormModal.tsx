@@ -323,7 +323,77 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
   };
 
   const [loading, setLoading] = useState(false);
+  const [loadingCep, setLoadingCep] = useState(false);
   const { toast } = useToast();
+
+  const formatZipCode = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 5) return digits;
+    return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  };
+
+  const buscarCep = async (cep: string) => {
+    const cepLimpo = cep.replace(/\D/g, '');
+    if (cepLimpo.length !== 8) return;
+
+    setLoadingCep(true);
+    try {
+      let endereco = '';
+      let cidade = '';
+      let estado = '';
+
+      const viaCepResp = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
+      if (viaCepResp.ok) {
+        const viaData = await viaCepResp.json();
+        if (!viaData.erro) {
+          endereco = [viaData.logradouro, viaData.bairro].filter(Boolean).join(', ');
+          cidade = viaData.localidade || '';
+          estado = viaData.uf || '';
+        }
+      }
+
+      if (!cidade && !estado) {
+        const brasilApiResp = await fetch(`https://brasilapi.com.br/api/cep/v1/${cepLimpo}`);
+        if (brasilApiResp.ok) {
+          const brData = await brasilApiResp.json();
+          endereco = [brData.street, brData.neighborhood].filter(Boolean).join(', ');
+          cidade = brData.city || '';
+          estado = brData.state || '';
+        }
+      }
+
+      if (!cidade && !estado && !endereco) {
+        toast({
+          title: 'CEP não encontrado',
+          description: 'Verifique o CEP digitado e tente novamente.',
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        address: endereco || prev.address,
+        city: cidade || prev.city,
+        state: estado || prev.state,
+        zipCode: formatZipCode(cepLimpo),
+      }));
+
+      toast({
+        title: 'CEP encontrado',
+        description: 'Endereço, cidade e estado preenchidos automaticamente.',
+      });
+    } catch (error) {
+      console.error('Erro ao buscar CEP:', error);
+      toast({
+        title: 'Erro ao buscar CEP',
+        description: 'Não foi possível consultar o CEP no momento.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoadingCep(false);
+    }
+  };
 
   const normalizeText = (value?: string) =>
     (value || '')
@@ -373,6 +443,19 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     return hasSuffix ? slug : `${slug}-001`;
   };
 
+  const normalizeTimeInput = (value?: string | number[] | null): string => {
+    if (!value) return '';
+    if (Array.isArray(value)) {
+      const h = String(value[0] ?? 0).padStart(2, '0');
+      const m = String(value[1] ?? 0).padStart(2, '0');
+      return `${h}:${m}`;
+    }
+    const str = String(value).trim();
+    const match = str.match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return '';
+    return `${match[1].padStart(2, '0')}:${match[2]}`;
+  };
+
   useEffect(() => {
     if (!open) {
       return;
@@ -402,12 +485,12 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
           ? workPost.positionIds
           : (workPost.primaryPositionId ? [workPost.primaryPositionId] : []),
         workSchedule: workPost.workSchedule || '',
-        shiftStart: workPost.shiftStart ? String(workPost.shiftStart).slice(0, 5) : '',
-        shiftEnd: workPost.shiftEnd ? String(workPost.shiftEnd).slice(0, 5) : '',
-        dayShiftStart: workPost.dayShiftStart ? String(workPost.dayShiftStart).slice(0, 5) : '',
-        dayShiftEnd: workPost.dayShiftEnd ? String(workPost.dayShiftEnd).slice(0, 5) : '',
-        nightShiftStart: workPost.nightShiftStart ? String(workPost.nightShiftStart).slice(0, 5) : '',
-        nightShiftEnd: workPost.nightShiftEnd ? String(workPost.nightShiftEnd).slice(0, 5) : '',
+        shiftStart: normalizeTimeInput(workPost.shiftStart as any),
+        shiftEnd: normalizeTimeInput(workPost.shiftEnd as any),
+        dayShiftStart: normalizeTimeInput(workPost.dayShiftStart as any),
+        dayShiftEnd: normalizeTimeInput(workPost.dayShiftEnd as any),
+        nightShiftStart: normalizeTimeInput(workPost.nightShiftStart as any),
+        nightShiftEnd: normalizeTimeInput(workPost.nightShiftEnd as any),
         shiftDescription: workPost.shiftDescription || '',
         transportVoucher: workPost.transportVoucher || false,
         costAllowance: workPost.costAllowance || false,
@@ -510,30 +593,50 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
       return;
     }
 
-    // Validar dados antes de enviar
-    if (!formData.shiftStart || !formData.shiftEnd) {
+    // Deriva shiftStart/shiftEnd automaticamente do turno Diurno ou Noturno (ou mantém valor legado/padrão)
+    const hasDayShift = Boolean(formData.dayShiftStart && formData.dayShiftEnd);
+    const hasNightShift = Boolean(formData.nightShiftStart && formData.nightShiftEnd);
+
+    if (!hasDayShift && !hasNightShift && (!formData.shiftStart || !formData.shiftEnd)) {
       toast({
         title: "Erro",
-        description: "Horários de início e fim do turno são obrigatórios",
+        description: "Informe os horários de início e fim no turno Diurno ou Noturno",
         variant: "destructive",
       });
       return;
     }
 
+    const effectiveShiftStart = hasDayShift
+      ? formData.dayShiftStart!
+      : hasNightShift
+        ? formData.nightShiftStart!
+        : formData.shiftStart;
+    const effectiveShiftEnd = hasDayShift
+      ? formData.dayShiftEnd!
+      : hasNightShift
+        ? formData.nightShiftEnd!
+        : formData.shiftEnd;
+
+    const payloadToSubmit: CreateWorkPostRequest = {
+      ...formData,
+      shiftStart: effectiveShiftStart,
+      shiftEnd: effectiveShiftEnd,
+    };
+
     try {
       setLoading(true);
       let savedWorkPost: WorkPost;
 
-      console.log('Dados do formulário antes do envio:', formData);
+      console.log('Dados do formulário antes do envio:', payloadToSubmit);
 
       if (workPost) {
-        savedWorkPost = await workPostService.updateWorkPost(workPost.id, formData);
+        savedWorkPost = await workPostService.updateWorkPost(workPost.id, payloadToSubmit);
         toast({
           title: "Sucesso",
           description: "Posto de trabalho atualizado com sucesso",
         });
       } else {
-        savedWorkPost = await workPostService.createWorkPost(formData);
+        savedWorkPost = await workPostService.createWorkPost(payloadToSubmit);
         toast({
           title: "Sucesso",
           description: "Posto de trabalho criado com sucesso",
@@ -887,12 +990,33 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
 
             <div className="space-y-2">
               <Label htmlFor="zipCode">CEP</Label>
-              <Input
-                id="zipCode"
-                value={formData.zipCode}
-                onChange={(e) => handleInputChange('zipCode', e.target.value)}
-                placeholder="00000-000"
-              />
+              <div className="relative">
+                <Input
+                  id="zipCode"
+                  value={formData.zipCode}
+                  onChange={(e) => {
+                    const formatted = formatZipCode(e.target.value);
+                    handleInputChange('zipCode', formatted);
+                    const digits = formatted.replace(/\D/g, '');
+                    if (digits.length === 8) {
+                      void buscarCep(digits);
+                    }
+                  }}
+                  onBlur={() => {
+                    const digits = (formData.zipCode || '').replace(/\D/g, '');
+                    if (digits.length === 8) {
+                      void buscarCep(digits);
+                    }
+                  }}
+                  placeholder="00000-000"
+                  maxLength={9}
+                />
+                {loadingCep && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    Buscando...
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -930,31 +1054,6 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
                 value={formData.shiftDescription}
                 onChange={(e) => handleInputChange('shiftDescription', e.target.value)}
                 placeholder="Ex: 18:00 às 06:00"
-              />
-            </div>
-          </div>
-
-          {/* Horários */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="shiftStart">Início do Turno *</Label>
-              <Input
-                id="shiftStart"
-                type="time"
-                value={formData.shiftStart}
-                onChange={(e) => handleInputChange('shiftStart', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="shiftEnd">Fim do Turno *</Label>
-              <Input
-                id="shiftEnd"
-                type="time"
-                value={formData.shiftEnd}
-                onChange={(e) => handleInputChange('shiftEnd', e.target.value)}
-                required
               />
             </div>
           </div>
