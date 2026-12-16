@@ -83,6 +83,8 @@ jobs:
       - name: 🐳 Build Docker images
         run: |
           echo "🐳 Construindo imagens Docker..."
+          # Evita 401 ao baixar imagens públicas (maven/eclipse-temurin) caso haja credencial antiga no runner
+          docker logout || true
           docker build -t z7design/secured-guard-backend:ci -f backend/Dockerfile.prod ./backend
           docker build -t z7design/secured-guard-frontend:ci \
             --build-arg VITE_API_URL=https://ci.z7botsolutions.com.br/api \

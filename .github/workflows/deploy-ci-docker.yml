@@ -162,6 +162,8 @@ jobs:
       - name: 🐳 Build Docker images
         run: |
           echo "🐳 Iniciando build das imagens Docker..."
+          # Evita 401 ao baixar imagens públicas (maven/eclipse-temurin) caso haja credencial antiga no runner
+          docker logout || true
           
           # Verificar se os Dockerfiles existem
           echo "📋 Verificando Dockerfiles..."
