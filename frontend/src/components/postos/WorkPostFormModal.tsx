@@ -69,6 +69,10 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     workSchedule: '',
     shiftStart: '',
     shiftEnd: '',
+    dayShiftStart: '',
+    dayShiftEnd: '',
+    nightShiftStart: '',
+    nightShiftEnd: '',
     shiftDescription: '',
     transportVoucher: false,
     costAllowance: false,
@@ -177,7 +181,7 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     handleInputChange('companyId', newIds.join(','));
   };
 
-  // Gestão de EPIs Padrão e Customizados
+  // Gestão de EPIs e Uniformes Padrão e Customizados
   const STANDARD_EPIS = [
     'Colete à Prova de Balas',
     'Calçado de Segurança / Botina',
@@ -188,7 +192,13 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
     'Capa de Chuva',
     'Lanterna Tática',
     'Máscara Respiratória / PFF2',
-    'Cinto Tático'
+    'Cinto Tático',
+    'Camisa de Uniforme',
+    'Calça de Uniforme',
+    'Jaqueta / Blusa de Uniforme',
+    'Gandola / Colete Refletivo',
+    'Boné / Cobertura de Uniforme',
+    'Crachá de Identificação'
   ];
 
   const [customEpiInput, setCustomEpiInput] = useState('');
@@ -364,29 +374,40 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
   };
 
   useEffect(() => {
+    if (!open) {
+      return;
+    }
+
     if (workPost) {
+      if (workPost.type && !availablePostTypes.includes(workPost.type)) {
+        setAvailablePostTypes((prev) => (prev.includes(workPost.type!) ? prev : [...prev, workPost.type!]));
+      }
       setFormData({
-        postCode: workPost.postCode,
-        name: workPost.name,
+        postCode: workPost.postCode || '',
+        name: workPost.name || '',
         description: workPost.description || '',
-        type: workPost.type,
-        status: workPost.status,
-        address: workPost.address,
+        type: workPost.type || 'POSTO_24H',
+        status: workPost.status || 'EM_IMPLANTACAO',
+        address: workPost.address || '',
         city: workPost.city || '',
         state: workPost.state || '',
         zipCode: workPost.zipCode || '',
-        clientId: workPost.clientId,
-        companyId: workPost.companyId,
+        clientId: workPost.clientId || forcedClientId || '',
+        companyId: workPost.companyId || '',
         contractId: workPost.contractId,
         responsibleId: workPost.responsibleId,
-        requiredVigilantes: workPost.requiredVigilantes,
-        primaryPositionId: workPost.primaryPositionId,
+        requiredVigilantes: workPost.requiredVigilantes ?? 1,
+        primaryPositionId: workPost.primaryPositionId || '',
         positionIds: workPost.positionIds?.length
           ? workPost.positionIds
           : (workPost.primaryPositionId ? [workPost.primaryPositionId] : []),
-        workSchedule: workPost.workSchedule,
-        shiftStart: workPost.shiftStart,
-        shiftEnd: workPost.shiftEnd,
+        workSchedule: workPost.workSchedule || '',
+        shiftStart: workPost.shiftStart ? String(workPost.shiftStart).slice(0, 5) : '',
+        shiftEnd: workPost.shiftEnd ? String(workPost.shiftEnd).slice(0, 5) : '',
+        dayShiftStart: workPost.dayShiftStart ? String(workPost.dayShiftStart).slice(0, 5) : '',
+        dayShiftEnd: workPost.dayShiftEnd ? String(workPost.dayShiftEnd).slice(0, 5) : '',
+        nightShiftStart: workPost.nightShiftStart ? String(workPost.nightShiftStart).slice(0, 5) : '',
+        nightShiftEnd: workPost.nightShiftEnd ? String(workPost.nightShiftEnd).slice(0, 5) : '',
         shiftDescription: workPost.shiftDescription || '',
         transportVoucher: workPost.transportVoucher || false,
         costAllowance: workPost.costAllowance || false,
@@ -406,8 +427,8 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
         pcmso: workPost.pcmso || false,
         epis: workPost.epis || [],
         trainings: workPost.trainings || [],
-        implementationDate: workPost.implementationDate || '',
-        implementationTime: workPost.implementationTime || '',
+        implementationDate: workPost.implementationDate ? String(workPost.implementationDate).slice(0, 10) : '',
+        implementationTime: workPost.implementationTime ? String(workPost.implementationTime).slice(0, 5) : '',
         observations: workPost.observations || ''
       });
     } else {
@@ -417,17 +438,22 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
         description: '',
         type: 'POSTO_24H',
         status: 'EM_IMPLANTACAO',
-        address: '',
-        city: '',
-        state: '',
-        zipCode: '',
-        clientId: '',
+        address: forcedClientId ? (defaultAddress || '') : '',
+        city: forcedClientId ? (defaultCity || '') : '',
+        state: forcedClientId ? (defaultState || '') : '',
+        zipCode: forcedClientId ? (defaultZipCode || '') : '',
+        clientId: forcedClientId || '',
         companyId: '',
         requiredVigilantes: 1,
         primaryPositionId: '',
+        positionIds: [],
         workSchedule: '',
         shiftStart: '',
         shiftEnd: '',
+        dayShiftStart: '',
+        dayShiftEnd: '',
+        nightShiftStart: '',
+        nightShiftEnd: '',
         shiftDescription: '',
         transportVoucher: false,
         costAllowance: false,
@@ -451,20 +477,8 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
         implementationTime: '',
         observations: ''
       });
-
-      // Se houver um ID forçado, aplicar ao criar novo
-      if (forcedClientId && !workPost) {
-        setFormData(prev => ({
-          ...prev,
-          clientId: forcedClientId,
-          address: defaultAddress || prev.address,
-          city: defaultCity || prev.city,
-          state: defaultState || prev.state,
-          zipCode: defaultZipCode || prev.zipCode
-        }));
-      }
     }
-  }, [workPost, forcedClientId, defaultAddress, defaultCity, defaultState, defaultZipCode]);
+  }, [open, workPost, forcedClientId, defaultAddress, defaultCity, defaultState, defaultZipCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -531,7 +545,7 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
       console.error('Erro ao salvar posto:', error);
       toast({
         title: "Erro",
-        description: error.response?.data?.message || "Erro ao salvar posto de trabalho",
+        description: error?.response?.data?.message || error?.message || "Erro ao salvar posto de trabalho",
         variant: "destructive",
       });
     } finally {
@@ -945,6 +959,57 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
             </div>
           </div>
 
+          {/* Turnos Diurno e Noturno */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-lg border p-4 space-y-3 bg-muted/10">
+              <h4 className="text-sm font-semibold">Diurno</h4>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="dayShiftStart" className="text-xs">Início de Turno</Label>
+                  <Input
+                    id="dayShiftStart"
+                    type="time"
+                    value={formData.dayShiftStart || ''}
+                    onChange={(e) => handleInputChange('dayShiftStart', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="dayShiftEnd" className="text-xs">Fim de Turno</Label>
+                  <Input
+                    id="dayShiftEnd"
+                    type="time"
+                    value={formData.dayShiftEnd || ''}
+                    onChange={(e) => handleInputChange('dayShiftEnd', e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-4 space-y-3 bg-muted/10">
+              <h4 className="text-sm font-semibold">Noturno</h4>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="nightShiftStart" className="text-xs">Início de Turno</Label>
+                  <Input
+                    id="nightShiftStart"
+                    type="time"
+                    value={formData.nightShiftStart || ''}
+                    onChange={(e) => handleInputChange('nightShiftStart', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="nightShiftEnd" className="text-xs">Fim de Turno</Label>
+                  <Input
+                    id="nightShiftEnd"
+                    type="time"
+                    value={formData.nightShiftEnd || ''}
+                    onChange={(e) => handleInputChange('nightShiftEnd', e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Implantação */}
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
@@ -1247,7 +1312,7 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
             </div>
 
             <div className="space-y-3">
-              <Label htmlFor="epis">EPIs Necessários</Label>
+              <Label htmlFor="epis">EPIs e Uniformes Necessários</Label>
 
               {/* Checkboxes de EPIs Padrão */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border rounded-md p-3 bg-muted/10">

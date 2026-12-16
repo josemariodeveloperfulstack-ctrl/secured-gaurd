@@ -115,7 +115,19 @@ public class WorkPost {
     
     @Column(nullable = false)
     private LocalTime shiftEnd; // Horário de fim do turno
-    
+
+    @Column(name = "day_shift_start")
+    private LocalTime dayShiftStart; // Início do turno diurno
+
+    @Column(name = "day_shift_end")
+    private LocalTime dayShiftEnd; // Fim do turno diurno
+
+    @Column(name = "night_shift_start")
+    private LocalTime nightShiftStart; // Início do turno noturno
+
+    @Column(name = "night_shift_end")
+    private LocalTime nightShiftEnd; // Fim do turno noturno
+
     private String shiftDescription; // Descrição do turno (ex: "18:00 às 06:00")
     
     // Benefícios e Condições

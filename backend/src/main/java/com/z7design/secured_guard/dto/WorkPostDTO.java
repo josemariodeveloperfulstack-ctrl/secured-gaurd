@@ -95,7 +95,19 @@ public class WorkPostDTO {
     @Schema(description = "Horário de fim do turno", example = "06:00")
     @NotNull(message = "Horário de fim é obrigatório")
     private LocalTime shiftEnd;
-    
+
+    @Schema(description = "Início do turno diurno", example = "06:00")
+    private LocalTime dayShiftStart;
+
+    @Schema(description = "Fim do turno diurno", example = "18:00")
+    private LocalTime dayShiftEnd;
+
+    @Schema(description = "Início do turno noturno", example = "18:00")
+    private LocalTime nightShiftStart;
+
+    @Schema(description = "Fim do turno noturno", example = "06:00")
+    private LocalTime nightShiftEnd;
+
     @Schema(description = "Descrição do turno", example = "18:00 às 06:00")
     private String shiftDescription;
     

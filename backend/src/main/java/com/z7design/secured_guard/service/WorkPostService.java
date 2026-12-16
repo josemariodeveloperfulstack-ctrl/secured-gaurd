@@ -893,6 +893,10 @@ public class WorkPostService {
         workPost.setWorkSchedule(dto.getWorkSchedule()); // @NotBlank no DTO, deve ser sempre enviado
         workPost.setShiftStart(dto.getShiftStart()); // @NotNull no DTO, deve ser sempre enviado
         workPost.setShiftEnd(dto.getShiftEnd()); // @NotNull no DTO, deve ser sempre enviado
+        workPost.setDayShiftStart(dto.getDayShiftStart());
+        workPost.setDayShiftEnd(dto.getDayShiftEnd());
+        workPost.setNightShiftStart(dto.getNightShiftStart());
+        workPost.setNightShiftEnd(dto.getNightShiftEnd());
 
         workPost.setShiftDescription(dto.getShiftDescription());
 

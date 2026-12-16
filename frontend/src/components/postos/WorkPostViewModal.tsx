@@ -230,6 +230,16 @@ const WorkPostViewModal: React.FC<WorkPostViewModalProps> = ({
               <div className="space-y-2">
                 <label className="text-sm font-medium text-gray-600">Horário do Turno</label>
                 <p>{workPost.shiftStart} - {workPost.shiftEnd}</p>
+                {(workPost.dayShiftStart || workPost.dayShiftEnd) && (
+                  <p className="text-xs text-gray-500">
+                    Diurno: {workPost.dayShiftStart || '--:--'} - {workPost.dayShiftEnd || '--:--'}
+                  </p>
+                )}
+                {(workPost.nightShiftStart || workPost.nightShiftEnd) && (
+                  <p className="text-xs text-gray-500">
+                    Noturno: {workPost.nightShiftStart || '--:--'} - {workPost.nightShiftEnd || '--:--'}
+                  </p>
+                )}
                 {workPost.shiftDescription && (
                   <p className="text-sm text-gray-500">{workPost.shiftDescription}</p>
                 )}

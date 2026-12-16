@@ -1289,11 +1289,15 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
           <>
             <WorkPostFormModal
               open={isPostFormOpen}
-              onOpenChange={setIsPostFormOpen}
+              onOpenChange={(open) => {
+                setIsPostFormOpen(open);
+                if (!open) setEditingPost(null);
+              }}
               workPost={editingPost}
               clients={[]}
               onSubmit={() => {
                 setIsPostFormOpen(false);
+                setEditingPost(null);
                 loadWorkPosts();
               }}
               forcedClientId={activeClient?.id}

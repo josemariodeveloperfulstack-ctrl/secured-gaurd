@@ -26,6 +26,10 @@ export interface WorkPost {
   workSchedule?: string;
   shiftStart?: string;
   shiftEnd?: string;
+  dayShiftStart?: string;
+  dayShiftEnd?: string;
+  nightShiftStart?: string;
+  nightShiftEnd?: string;
   shiftDescription?: string;
   transportVoucher?: boolean;
   costAllowance?: boolean;
@@ -71,6 +75,10 @@ export interface CreateWorkPostRequest {
   workSchedule: string;
   shiftStart: string;
   shiftEnd: string;
+  dayShiftStart?: string;
+  dayShiftEnd?: string;
+  nightShiftStart?: string;
+  nightShiftEnd?: string;
   shiftDescription?: string;
   transportVoucher?: boolean;
   costAllowance?: boolean;
@@ -117,6 +125,19 @@ function sanitizeUUID(id?: string | null): string | undefined {
   return uuidRegex.test(trimmed) ? trimmed : undefined;
 }
 
+function sanitizeTime(value?: string | null): string | undefined {
+  if (!value || typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length >= 5 ? trimmed.slice(0, 5) : trimmed;
+}
+
+function sanitizeOptionalString(value?: string | null): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const trimmed = String(value).trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 function prepareWorkPostPayload(data: any): any {
   const payload = { ...data };
 
@@ -129,12 +150,22 @@ function prepareWorkPostPayload(data: any): any {
       ? data.positionIds.map((id: string) => sanitizeUUID(id)).filter(Boolean)
       : [];
     // O primeiro da lista e sempre o cargo principal
-    if (!payload.primaryPositionId && payload.positionIds.length > 0) {
+    if (payload.positionIds.length > 0) {
       payload.primaryPositionId = payload.positionIds[0];
     }
   }
   if ('contractId' in data) payload.contractId = sanitizeUUID(data.contractId);
   if ('responsibleId' in data) payload.responsibleId = sanitizeUUID(data.responsibleId);
+
+  // Datas e horários vazios ("") quebram a deserialização de LocalDate/LocalTime no Jackson (HTTP 400)
+  if ('implementationDate' in data) payload.implementationDate = sanitizeOptionalString(data.implementationDate);
+  if ('implementationTime' in data) payload.implementationTime = sanitizeTime(data.implementationTime);
+  if ('shiftStart' in data) payload.shiftStart = sanitizeTime(data.shiftStart);
+  if ('shiftEnd' in data) payload.shiftEnd = sanitizeTime(data.shiftEnd);
+  if ('dayShiftStart' in data) payload.dayShiftStart = sanitizeTime(data.dayShiftStart);
+  if ('dayShiftEnd' in data) payload.dayShiftEnd = sanitizeTime(data.dayShiftEnd);
+  if ('nightShiftStart' in data) payload.nightShiftStart = sanitizeTime(data.nightShiftStart);
+  if ('nightShiftEnd' in data) payload.nightShiftEnd = sanitizeTime(data.nightShiftEnd);
 
   // Se o tipo do posto for um nome customizado (ex: "01 Portaria 12 x 36"),
   // converter para 'OUTROS' para aceitação do enum no backend Java
