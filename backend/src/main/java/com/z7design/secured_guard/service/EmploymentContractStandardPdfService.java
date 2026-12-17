@@ -422,6 +422,13 @@ public class EmploymentContractStandardPdfService {
                                         prefixo + "registrado por aplicativo",
                                         prefixo + "de " + horario + ", registrado por aplicativo");
                 }
+                String intermittentPhrase = "a data, o horário e o local da prestação de serviços.";
+                if (text.contains(intermittentPhrase)) {
+                        return text.replace(
+                                        intermittentPhrase,
+                                        "a data, o horário e o local da prestação de serviços, observada como referência a jornada cadastrada ("
+                                                        + horario + ").");
+                }
                 return text;
         }
 
