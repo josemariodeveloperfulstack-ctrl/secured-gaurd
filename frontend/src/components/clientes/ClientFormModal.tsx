@@ -1213,11 +1213,17 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
                                         variant="ghost"
                                         size="icon"
                                         className="h-8 w-8 text-gray-400 hover:text-white"
-                                        onClick={(e) => {
+                                        onClick={async (e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
                                           setEditingPost(post);
                                           setIsPostFormOpen(true);
+                                          try {
+                                            const fullPost = await workPostService.getWorkPostById(post.id);
+                                            setEditingPost(fullPost);
+                                          } catch (err) {
+                                            console.warn('Não foi possível recarregar detalhes do setor; usando dados em cache:', err);
+                                          }
                                         }}
                                         title="Editar Setor de Trabalho"
                                       >

@@ -177,9 +177,11 @@ public class WorkPostDTO {
     
     // Implantação
     @Schema(description = "Data de implantação", example = "2025-01-04")
+    @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate implementationDate;
     
     @Schema(description = "Horário de implantação", example = "06:00")
+    @JsonFormat(pattern = "HH:mm")
     private LocalTime implementationTime;
     
     @Schema(description = "Observações complementares")

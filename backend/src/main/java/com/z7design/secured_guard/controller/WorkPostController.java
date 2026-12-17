@@ -153,8 +153,7 @@ public class WorkPostController {
             throw new IllegalArgumentException("ID deve ser um UUID válido. Recebido: '" + cleanId + "'");
         }
         
-        WorkPost workPost = workPostService.getById(uuid);
-        WorkPostDTO workPostDTO = workPostService.convertToDTO(workPost);
+        WorkPostDTO workPostDTO = workPostService.getByIdAsDTO(uuid);
         return ResponseEntity.ok(workPostDTO);
     }
     
@@ -267,8 +266,7 @@ public class WorkPostController {
     })
     public ResponseEntity<List<WorkPostDTO>> getAllWorkPostsByClient(
             @Parameter(description = "ID do cliente") @PathVariable String clientId) {
-        List<WorkPost> workPosts = workPostService.findByClient(UUID.fromString(clientId));
-        List<WorkPostDTO> workPostDTOs = workPostService.convertToDTOList(workPosts);
+        List<WorkPostDTO> workPostDTOs = workPostService.findByClientAsDTO(UUID.fromString(clientId));
         return ResponseEntity.ok(workPostDTOs);
     }
     

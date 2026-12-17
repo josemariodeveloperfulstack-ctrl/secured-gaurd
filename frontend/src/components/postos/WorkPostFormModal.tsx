@@ -511,7 +511,7 @@ const WorkPostFormModal: React.FC<WorkPostFormModalProps> = ({
         epis: workPost.epis || [],
         trainings: workPost.trainings || [],
         implementationDate: workPost.implementationDate ? String(workPost.implementationDate).slice(0, 10) : '',
-        implementationTime: workPost.implementationTime ? String(workPost.implementationTime).slice(0, 5) : '',
+        implementationTime: normalizeTimeInput(workPost.implementationTime as any),
         observations: workPost.observations || ''
       });
     } else {

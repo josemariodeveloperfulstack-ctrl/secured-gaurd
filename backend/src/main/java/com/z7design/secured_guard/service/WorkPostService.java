@@ -169,9 +169,17 @@ public class WorkPostService {
         return workPostRepository.findById(id);
     }
     
+    @Transactional(readOnly = true)
     public WorkPost getById(UUID id) {
         return workPostRepository.findByIdWithRelationships(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Posto de trabalho não encontrado com ID: " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public WorkPostDTO getByIdAsDTO(UUID id) {
+        WorkPost workPost = workPostRepository.findByIdWithRelationships(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Posto de trabalho não encontrado com ID: " + id));
+        return convertToDTO(workPost);
     }
     
     public Optional<WorkPost> findByPostCode(String postCode) {
@@ -197,6 +205,12 @@ public class WorkPostService {
     
     public List<WorkPost> findByClient(UUID clientId) {
         return workPostRepository.findByClient_Id(clientId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkPostDTO> findByClientAsDTO(UUID clientId) {
+        List<WorkPost> workPosts = workPostRepository.findByClientIdWithRelationships(clientId);
+        return convertToDTOList(workPosts);
     }
     
     public Page<WorkPost> findByClient(UUID clientId, Pageable pageable) {
@@ -530,57 +544,67 @@ public class WorkPostService {
         }
         
         WorkPostDTO dto = new WorkPostDTO();
-        
+
+        // Copia explícita dos campos escalares (evita que BeanUtils.copyProperties aborte ao tocar coleções lazy)
+        dto.setId(workPost.getId());
+        dto.setPostCode(workPost.getPostCode());
+        dto.setName(workPost.getName());
+        dto.setDescription(workPost.getDescription());
+        dto.setType(workPost.getType());
+        dto.setStatus(workPost.getStatus());
+        dto.setAddress(workPost.getAddress());
+        dto.setCity(workPost.getCity());
+        dto.setState(workPost.getState());
+        dto.setZipCode(workPost.getZipCode());
+        dto.setRequiredVigilantes(workPost.getRequiredVigilantes());
+        dto.setWorkSchedule(workPost.getWorkSchedule());
+        dto.setShiftStart(workPost.getShiftStart());
+        dto.setShiftEnd(workPost.getShiftEnd());
+        dto.setDayShiftStart(workPost.getDayShiftStart());
+        dto.setDayShiftEnd(workPost.getDayShiftEnd());
+        dto.setNightShiftStart(workPost.getNightShiftStart());
+        dto.setNightShiftEnd(workPost.getNightShiftEnd());
+        dto.setShiftDescription(workPost.getShiftDescription());
+        dto.setTransportVoucher(workPost.getTransportVoucher());
+        dto.setCostAllowance(workPost.getCostAllowance());
+        dto.setCostAllowanceValue(workPost.getCostAllowanceValue());
+        dto.setIntrajourney(workPost.getIntrajourney());
+        dto.setLocalMeal(workPost.getLocalMeal());
+        dto.setMealTicket(workPost.getMealTicket());
+        dto.setHealthPlan(workPost.getHealthPlan());
+        dto.setDentalPlan(workPost.getDentalPlan());
+        dto.setCars(workPost.getCars());
+        dto.setMotorcycles(workPost.getMotorcycles());
+        dto.setRadios(workPost.getRadios());
+        dto.setCorporates(workPost.getCorporates());
+        dto.setDocumentBank(workPost.getDocumentBank());
+        dto.setPgr(workPost.getPgr());
+        dto.setPcmso(workPost.getPcmso());
+        dto.setImplementationDate(workPost.getImplementationDate());
+        dto.setImplementationTime(workPost.getImplementationTime());
+        dto.setObservations(workPost.getObservations());
+        dto.setCreatedAt(workPost.getCreatedAt());
+        dto.setUpdatedAt(workPost.getUpdatedAt());
+
+        // CRÍTICO: Copiar coleções @ElementCollection como novas listas dentro da transação
         try {
-            BeanUtils.copyProperties(workPost, dto);
-            
-            // CRÍTICO: Copiar coleções @ElementCollection como novas listas para evitar lazy loading
-            // Isso deve ser feito DENTRO da transação, antes que a sessão seja fechada
-            try {
-                if (workPost.getNrs() != null) {
-                    dto.setNrs(new java.util.ArrayList<>(workPost.getNrs()));
-                } else {
-                    dto.setNrs(new java.util.ArrayList<>());
-                }
-            } catch (Exception e) {
-                log.warn("Erro ao copiar nrs do WorkPost {}: {}", workPost.getId(), e.getMessage());
-                dto.setNrs(new java.util.ArrayList<>());
-            }
-            
-            try {
-                if (workPost.getEpis() != null) {
-                    dto.setEpis(new java.util.ArrayList<>(workPost.getEpis()));
-                } else {
-                    dto.setEpis(new java.util.ArrayList<>());
-                }
-            } catch (Exception e) {
-                log.warn("Erro ao copiar epis do WorkPost {}: {}", workPost.getId(), e.getMessage());
-                dto.setEpis(new java.util.ArrayList<>());
-            }
-            
-            try {
-                if (workPost.getTrainings() != null) {
-                    dto.setTrainings(new java.util.ArrayList<>(workPost.getTrainings()));
-                } else {
-                    dto.setTrainings(new java.util.ArrayList<>());
-                }
-            } catch (Exception e) {
-                log.warn("Erro ao copiar trainings do WorkPost {}: {}", workPost.getId(), e.getMessage());
-                dto.setTrainings(new java.util.ArrayList<>());
-            }
-            
+            dto.setNrs(workPost.getNrs() != null ? new java.util.ArrayList<>(workPost.getNrs()) : new java.util.ArrayList<>());
         } catch (Exception e) {
-            log.warn("Erro ao copiar propriedades do WorkPost {}: {}", workPost.getId(), e.getMessage());
-            // Continuar mesmo com erro na cópia, preenchendo manualmente os campos essenciais
-            dto.setId(workPost.getId());
-            dto.setPostCode(workPost.getPostCode());
-            dto.setName(workPost.getName());
-            dto.setDescription(workPost.getDescription());
-            dto.setType(workPost.getType());
-            dto.setStatus(workPost.getStatus());
-            // Definir coleções vazias em caso de erro
+            log.warn("Erro ao copiar nrs do WorkPost {}: {}", workPost.getId(), e.getMessage());
             dto.setNrs(new java.util.ArrayList<>());
+        }
+
+        try {
+            dto.setEpis(workPost.getEpis() != null ? new java.util.ArrayList<>(workPost.getEpis()) : new java.util.ArrayList<>());
+        } catch (Exception e) {
+            log.warn("Erro ao copiar epis do WorkPost {}: {}", workPost.getId(), e.getMessage());
             dto.setEpis(new java.util.ArrayList<>());
+        }
+
+        try {
+            dto.setTrainings(workPost.getTrainings() != null ? new java.util.ArrayList<>(workPost.getTrainings()) : new java.util.ArrayList<>());
+        } catch (Exception e) {
+            log.warn("Erro ao copiar trainings do WorkPost {}: {}", workPost.getId(), e.getMessage());
             dto.setTrainings(new java.util.ArrayList<>());
         }
         

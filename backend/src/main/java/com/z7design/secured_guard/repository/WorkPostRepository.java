@@ -119,6 +119,10 @@ public interface WorkPostRepository extends JpaRepository<WorkPost, java.util.UU
     List<WorkPost> findByIdInWithRelationships(@Param("ids") List<UUID> ids);
 
     @EntityGraph(attributePaths = {"client", "company", "contract", "responsible", "primaryPosition"})
+    @Query("SELECT wp FROM WorkPost wp WHERE wp.client.id = :clientId")
+    List<WorkPost> findByClientIdWithRelationships(@Param("clientId") UUID clientId);
+
+    @EntityGraph(attributePaths = {"client", "company", "contract", "responsible", "primaryPosition"})
     @Query("SELECT wp FROM WorkPost wp WHERE wp.id = :id")
     Optional<WorkPost> findByIdWithRelationships(@Param("id") UUID id);
 
