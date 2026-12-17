@@ -109,6 +109,7 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
     { value: 'INSS_LEAVE', label: 'Afastamento INSS' },
     { value: 'TERMINATED', label: 'Demitidos' },
     { value: 'SUSPENDED', label: 'Suspensos' },
+    { value: 'SUB_JUDICE', label: 'Sub Júdice' },
 ];
 
 interface RelatoriosModalProps {
@@ -419,6 +420,7 @@ export function RelatoriosModal({
             case 'INSS_LEAVE': return 'Afastamento INSS';
             case 'TERMINATED': return 'Demitido';
             case 'SUSPENDED': return 'Suspenso';
+            case 'SUB_JUDICE': return 'Sub Júdice';
             default: return status || 'Desconhecido';
         }
     };

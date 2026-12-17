@@ -432,6 +432,12 @@ const ContratosTrabalhoForm: React.FC<ContratosTrabalhoFormProps> = ({
       ? selectedWorkPost.name 
       : buildSetorLocalTrabalhoContrato(fullEmployee);
 
+    const resolvedWorkSchedule = form.workSchedule?.trim()
+      || [(fullEmployee as any).escalaTrabalho, (fullEmployee as any).horarioTrabalho]
+        .map((v) => (typeof v === 'string' ? v.trim() : ''))
+        .filter(Boolean)
+        .join(' - ');
+
     return {
       companyId: empresa!.id,
       employeeId: funcionario?.id,
@@ -450,8 +456,8 @@ const ContratosTrabalhoForm: React.FC<ContratosTrabalhoFormProps> = ({
       // ("1500.50"), pois é o contrato do CurrencyInput. Basta parseFloat.
       salary: form.salary ? parseFloat(form.salary) || 0 : 0,
       admissionDate: form.startDate || null,
-      workHoursDescription: '44 horas semanais', // Placeholder or add form field if exists
-      workSchedule: form.workSchedule || 'a definir',
+      workHoursDescription: resolvedWorkSchedule || '44 horas semanais',
+      workSchedule: resolvedWorkSchedule || 'a definir',
       city: cidadeContrato,
       contractDate: form.startDate || employeeAdmissionIsoDateOrToday(fullEmployee.hireDate),
       contractKind: pdfKind,

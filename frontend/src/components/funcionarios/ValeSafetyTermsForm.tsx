@@ -43,7 +43,7 @@ const DOC_META: Record<
 > = {
   'golden-rules': {
     title: 'Regras de Ouro da Vale',
-    description: 'Termo de ciência e compromisso com as 10 Regras de Ouro (funcionários VIG).',
+    description: 'Termo de ciência e compromisso com as 10 Regras de Ouro.',
     previewPath: '/api/vale-safety-terms/golden-rules/preview-pdf',
     generatePath: '/api/vale-safety-terms/golden-rules/generate-pdf',
     filePrefix: 'regras-ouro-vale',
@@ -241,7 +241,7 @@ const ValeSafetyTermsForm: React.FC<ValeSafetyTermsFormProps> = ({
           </div>
         </CardHeader>
         <CardContent className="space-y-8">
-          {!isVigilanciaCompany(empresa) && empresa && (
+          {documentKind !== 'golden-rules' && !isVigilanciaCompany(empresa) && empresa && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
               Este documento é destinado a funcionários da empresa VIG. A empresa selecionada não parece ser de Vigilância.
             </div>

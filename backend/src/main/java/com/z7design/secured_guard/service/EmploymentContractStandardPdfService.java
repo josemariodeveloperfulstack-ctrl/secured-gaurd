@@ -362,11 +362,12 @@ public class EmploymentContractStandardPdfService {
                 String dataInicioStr = inicio != null ? formatDate(inicio) : "__/__/____";
                 String dataFimStr = inicio != null ? formatDate(inicio.plusDays(dias - 1)) : "__/__/____";
 
-                return applyCommonLongFormPlaceholders(template, request, company)
+                String filled = applyCommonLongFormPlaceholders(template, request, company)
                                 .replace("{{DIAS_EXPERIENCIA_TEXTO}}", diasExperienciaTexto)
                                 .replace("{{DATA_INICIO}}", dataInicioStr)
                                 .replace("{{DATA_FIM}}", dataFimStr)
                                 .replace("{{CIDADE_DATA_TERMO}}", cidadeDataTermo);
+                return applyWorkScheduleInLongContract(filled, request);
         }
 
         /** Prazo indeterminado: data de início da prestação (cláusula 9). */
@@ -374,8 +375,9 @@ public class EmploymentContractStandardPdfService {
                 String dataInicio = request.getAdmissionDate() != null
                                 ? formatDate(request.getAdmissionDate())
                                 : "__/__/____";
-                return applyCommonLongFormPlaceholders(template, request, company)
+                String filled = applyCommonLongFormPlaceholders(template, request, company)
                                 .replace("{{DATA_INICIO}}", dataInicio);
+                return applyWorkScheduleInLongContract(filled, request);
         }
 
         /** Contrato intermitente: vigência em meses (padrão 12) a partir da data de admissão. */
@@ -392,11 +394,48 @@ public class EmploymentContractStandardPdfService {
                 String cidadeDataTermo = (cidade.isEmpty() ? "_______________" : cidade.toUpperCase())
                                 + ", " + dataAssinatura + ".";
 
-                return applyCommonLongFormPlaceholders(template, request, company)
+                String filled = applyCommonLongFormPlaceholders(template, request, company)
                                 .replace("{{MESES_CONTRATO_TEXTO}}", mesesTexto)
                                 .replace("{{DATA_INICIO}}", dataInicioStr)
                                 .replace("{{DATA_FIM}}", dataFimStr)
                                 .replace("{{CIDADE_DATA_TERMO}}", cidadeDataTermo);
+                return applyWorkScheduleInLongContract(filled, request);
+        }
+
+        /**
+         * Inclui na cláusula 2 do contrato longo o horário/escala cadastrado para o funcionário
+         * (sem sobrescrever quando não houver horário informado).
+         */
+        private static String applyWorkScheduleInLongContract(String text, EmploymentContractRequest request) {
+                String horario = resolveHorarioContratual(request);
+                if (horario == null) {
+                        return text;
+                }
+                String prefixo = "O horário de trabalho será ";
+                if (text.contains(prefixo + "em escala 12x36 (doze horas de trabalho por trinta e seis horas de descanso), ")) {
+                        return text.replace(
+                                        prefixo + "em escala 12x36 (doze horas de trabalho por trinta e seis horas de descanso), ",
+                                        prefixo + "conforme jornada cadastrada (" + horario + "), ");
+                }
+                if (text.contains(prefixo + "registrado por aplicativo")) {
+                        return text.replace(
+                                        prefixo + "registrado por aplicativo",
+                                        prefixo + "de " + horario + ", registrado por aplicativo");
+                }
+                return text;
+        }
+
+        private static String resolveHorarioContratual(EmploymentContractRequest request) {
+                if (request == null) return null;
+                String ws = request.getWorkSchedule() != null ? request.getWorkSchedule().trim() : "";
+                if (!ws.isEmpty() && !"a definir".equalsIgnoreCase(ws)) {
+                        return ws;
+                }
+                String wh = request.getWorkHoursDescription() != null ? request.getWorkHoursDescription().trim() : "";
+                if (!wh.isEmpty()) {
+                        return wh;
+                }
+                return null;
         }
 
         private static String intermittentMonthsPhrase(int months) {
@@ -803,6 +842,29 @@ public class EmploymentContractStandardPdfService {
                 if (employee.getHireDate() != null) {
                         request.setAdmissionDate(employee.getHireDate());
                         request.setContractDate(employee.getHireDate());
+                }
+                // Garante escala e horário direto do cadastro do funcionário na cláusula 2
+                String ws = request.getWorkSchedule() != null ? request.getWorkSchedule().trim() : "";
+                String escala = employee.getEscalaTrabalho() != null ? employee.getEscalaTrabalho().trim() : "";
+                String horario = employee.getHorarioTrabalho() != null ? employee.getHorarioTrabalho().trim() : "";
+                if (ws.isEmpty() || "a definir".equalsIgnoreCase(ws)) {
+                        if (!escala.isEmpty() && !horario.isEmpty()) {
+                                request.setWorkSchedule("escala " + escala + ", horário " + horario);
+                        } else if (!escala.isEmpty()) {
+                                request.setWorkSchedule("escala " + escala);
+                        } else if (!horario.isEmpty()) {
+                                request.setWorkSchedule(horario);
+                        }
+                } else {
+                        boolean hasEscala = escala.isEmpty() || ws.toLowerCase().contains(escala.toLowerCase());
+                        boolean hasHorario = horario.isEmpty() || ws.toLowerCase().contains(horario.toLowerCase());
+                        if (!hasEscala && !hasHorario) {
+                                request.setWorkSchedule("escala " + escala + ", horário " + horario);
+                        } else if (!hasEscala) {
+                                request.setWorkSchedule("escala " + escala + " - " + ws);
+                        } else if (!hasHorario) {
+                                request.setWorkSchedule(ws + " - " + horario);
+                        }
                 }
         }
 }

@@ -24,7 +24,7 @@ import type { Company } from '@/types/company';
 import { companyService } from '@/services/companyService';
 import { isVigilanciaCompany } from '@/utils/formatEmployeeAddress';
 
-const VIG_ONLY_KEYS = new Set(['lgpd-vig', 'regras-ouro-vale', 'autorizacao-toxicologico']);
+const VIG_ONLY_KEYS = new Set(['lgpd-vig', 'autorizacao-toxicologico']);
 
 const tipos = [
   { key: 'modelos', label: 'Modelos de Documentos', icon: FileText, shortLabel: 'Modelos' },
