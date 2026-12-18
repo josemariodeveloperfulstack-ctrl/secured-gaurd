@@ -11,10 +11,12 @@ import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.borders.Border;
 import com.itextpdf.layout.borders.SolidBorder;
+import com.itextpdf.layout.element.AreaBreak;
 import com.itextpdf.layout.element.Cell;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.element.Text;
+import com.itextpdf.layout.properties.AreaBreakType;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
@@ -67,6 +69,7 @@ public class ValeGoldenRulesPdfService {
     private final CompanyRepository companyRepository;
     private final EmployeeRepository employeeRepository;
     private final EmployeeDocumentDateResolver documentDateResolver;
+    private final ToxicologicalTestAuthPdfService toxicologicalTestAuthPdfService;
 
     public byte[] generatePdf(ValeSafetyTermRequest request) {
         ResolvedData data = resolve(request);
@@ -82,6 +85,10 @@ public class ValeGoldenRulesPdfService {
             addHeader(document, fontBold, fontRegular);
             addRulesBox(document, fontRegular, fontBold);
             addFillInAndSignatureSection(document, data, fontRegular, fontBold);
+
+            // Página 2: Autorização para teste toxicológico – Termo de Conhecimento
+            document.add(new AreaBreak(AreaBreakType.NEXT_PAGE));
+            toxicologicalTestAuthPdfService.appendToDocument(document, request, fontRegular, fontBold);
 
             document.close();
             return baos.toByteArray();
@@ -183,7 +190,6 @@ public class ValeGoldenRulesPdfService {
                 .setFont(fontRegular).setFontSize(8.2f).setFontColor(DARK_GRAY).setMarginBottom(5f));
 
         String dateVal = data.documentDate() != null ? data.documentDate().format(DATE_FMT) : "____________";
-        String yearVal = data.documentDate() != null ? String.valueOf(data.documentDate().getYear()) : "____";
         String localVal = data.location().isBlank() ? "___________________________" : data.location();
         String empName = data.employeeName().isBlank() ? "_______________________________________" : data.employeeName().toUpperCase();
         String companyName = data.companyName().isBlank() ? "_______________________" : data.companyName();
@@ -193,7 +199,7 @@ public class ValeGoldenRulesPdfService {
         document.add(new Paragraph()
                 .setFont(fontRegular).setFontSize(8.2f).setFontColor(DARK_GRAY).setMarginBottom(3.5f)
                 .add(new Text("Data: "))
-                .add(new Text(dateVal + ", 20" + (yearVal.length() >= 2 ? yearVal.substring(yearVal.length() - 2) : yearVal)).setFont(fontBold))
+                .add(new Text(dateVal).setFont(fontBold))
                 .add(new Text("          Local: "))
                 .add(new Text(localVal).setFont(fontBold)));
 

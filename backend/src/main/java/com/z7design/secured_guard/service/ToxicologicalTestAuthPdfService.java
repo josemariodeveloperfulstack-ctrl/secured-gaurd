@@ -52,7 +52,6 @@ public class ToxicologicalTestAuthPdfService {
     private final EmployeeDocumentDateResolver documentDateResolver;
 
     public byte[] generatePdf(ValeSafetyTermRequest request) {
-        ResolvedData data = resolve(request);
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             PdfWriter writer = new PdfWriter(baos);
             PdfDocument pdfDoc = new PdfDocument(writer);
@@ -62,67 +61,7 @@ public class ToxicologicalTestAuthPdfService {
             PdfFont fontRegular = PdfFontFactory.createFont(StandardFonts.HELVETICA);
             PdfFont fontBold = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD);
 
-            // Moldura externa (Linha superior e inferior)
-            addOuterFrameLines(document);
-
-            // Título Superior (Esquerda/Alinhado)
-            document.add(new Paragraph("Autorização para\nteste toxicológico")
-                    .setFont(fontBold).setFontSize(22f).setFontColor(GREEN_TEXT)
-                    .setFixedLeading(26f).setMarginTop(70f).setMarginBottom(100f)
-                    .setMarginLeft(60f));
-
-            // Subtítulo Centralizado
-            document.add(new Paragraph("Termo de Conhecimento")
-                    .setFont(fontRegular).setFontSize(20f).setFontColor(GREEN_TEXT)
-                    .setTextAlignment(TextAlignment.CENTER).setMarginBottom(40f));
-
-            // Texto do Corpo com Lacunas / Dados
-            String empName = data.employeeName().isBlank() ? "_________________________" : data.employeeName().toUpperCase();
-            String empRg = data.employeeRg().isBlank() ? "____________" : data.employeeRg();
-            String companyName = data.companyName().isBlank() ? "_________________________" : data.companyName();
-
-            Paragraph body = new Paragraph()
-                    .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
-                    .setTextAlignment(TextAlignment.JUSTIFIED)
-                    .setFixedLeading(20f).setMarginBottom(70f)
-                    .setMarginLeft(40f).setMarginRight(40f);
-
-            body.add(new Text("Eu, "));
-            body.add(new Text(empName).setFont(fontBold));
-            body.add(new Text(", RG "));
-            body.add(new Text(empRg).setFont(fontBold));
-            body.add(new Text(", empregado(a)\nda empresa "));
-            body.add(new Text(companyName).setFont(fontBold));
-            body.add(new Text(", declaro, nesta data,\nestar ciente da Política de Prevenção do Uso Indevido de\nÁlcool e Outras Drogas adotada nos projetos e concordo com\ntodos os procedimentos e medidas previstos nesta cartilha."));
-
-            document.add(body);
-
-            // Data (Dia, Mês, Ano)
-            String dayStr = data.documentDate() != null ? data.documentDate().format(DAY) : "______";
-            String monthStr = data.documentDate() != null ? data.documentDate().format(MONTH) : "__________";
-            String yearStr = data.documentDate() != null ? data.documentDate().format(YEAR) : "________";
-
-            Paragraph datePara = new Paragraph()
-                    .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
-                    .setTextAlignment(TextAlignment.CENTER).setMarginBottom(70f)
-                    .add(new Text(dayStr).setFont(fontBold))
-                    .add(new Text(" de "))
-                    .add(new Text(monthStr).setFont(fontBold))
-                    .add(new Text(" de "))
-                    .add(new Text(yearStr).setFont(fontBold));
-
-            document.add(datePara);
-
-            // Assinatura
-            Paragraph sigLine = new Paragraph("_________________________________________")
-                    .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
-                    .setTextAlignment(TextAlignment.CENTER).setMarginBottom(4f);
-            document.add(sigLine);
-
-            Paragraph sigLabel = new Paragraph("Assinatura do(a) empregado(a)")
-                    .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
-                    .setTextAlignment(TextAlignment.CENTER);
-            document.add(sigLabel);
+            appendToDocument(document, request, fontRegular, fontBold);
 
             document.close();
             return baos.toByteArray();
@@ -130,6 +69,84 @@ public class ToxicologicalTestAuthPdfService {
             log.error("Erro ao gerar PDF Autorização Toxicológica", e);
             throw new RuntimeException("Erro ao gerar PDF Autorização Toxicológica: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Renderiza o conteúdo do Termo de Conhecimento (Autorização para teste toxicológico)
+     * no documento iText informado (usado tanto avulso quanto como 2ª página das Regras de Ouro).
+     */
+    public void appendToDocument(Document document, ValeSafetyTermRequest request, PdfFont fontRegular, PdfFont fontBold) {
+        ResolvedData data = resolve(request);
+
+        // Moldura externa (Linha superior)
+        addOuterFrameLines(document);
+
+        // Título Superior (Esquerda/Alinhado)
+        document.add(new Paragraph("Autorização para\nteste toxicológico")
+                .setFont(fontBold).setFontSize(22f).setFontColor(GREEN_TEXT)
+                .setFixedLeading(26f).setMarginTop(70f).setMarginBottom(95f)
+                .setMarginLeft(60f));
+
+        // Subtítulo Centralizado
+        document.add(new Paragraph("Termo de Conhecimento")
+                .setFont(fontRegular).setFontSize(20f).setFontColor(GREEN_TEXT)
+                .setTextAlignment(TextAlignment.CENTER).setMarginBottom(40f));
+
+        // Texto do Corpo com Lacunas / Dados
+        String empName = data.employeeName().isBlank() ? "_________________________" : data.employeeName().toUpperCase();
+        String empRg = data.employeeRg().isBlank() ? "____________" : data.employeeRg();
+        String companyName = data.companyName().isBlank() ? "_________________________" : data.companyName();
+
+        Paragraph body = new Paragraph()
+                .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
+                .setTextAlignment(TextAlignment.JUSTIFIED)
+                .setFixedLeading(20f).setMarginBottom(65f)
+                .setMarginLeft(40f).setMarginRight(40f);
+
+        body.add(new Text("Eu, "));
+        body.add(new Text(empName).setFont(fontBold));
+        body.add(new Text(", RG "));
+        body.add(new Text(empRg).setFont(fontBold));
+        body.add(new Text(", empregado(a)\nda empresa "));
+        body.add(new Text(companyName).setFont(fontBold));
+        body.add(new Text(", declaro, nesta data,\nestar ciente da Política de Prevenção do Uso Indevido de\nÁlcool e Outras Drogas adotada nos projetos e concordo com\ntodos os procedimentos e medidas previstos nesta cartilha."));
+
+        document.add(body);
+
+        // Local e Data (Cidade, Dia de Mês de Ano)
+        String cityStr = data.city().isBlank() ? "__________________" : data.city();
+        String dayStr = data.documentDate() != null ? data.documentDate().format(DAY) : "______";
+        String monthStr = data.documentDate() != null ? data.documentDate().format(MONTH) : "__________";
+        String yearStr = data.documentDate() != null ? data.documentDate().format(YEAR) : "________";
+
+        Paragraph datePara = new Paragraph()
+                .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
+                .setTextAlignment(TextAlignment.CENTER).setMarginBottom(55f)
+                .add(new Text(cityStr + ", ").setFont(fontBold))
+                .add(new Text(dayStr).setFont(fontBold))
+                .add(new Text(" de "))
+                .add(new Text(monthStr).setFont(fontBold))
+                .add(new Text(" de "))
+                .add(new Text(yearStr).setFont(fontBold))
+                .add(new Text("."));
+
+        document.add(datePara);
+
+        // Linha horizontal verde acima da assinatura (conforme modelo oficial)
+        Table sigDivider = new Table(1).useAllAvailableWidth().setMarginBottom(25f);
+        sigDivider.addCell(new Cell().setHeight(1.2f).setBackgroundColor(LIGHT_GREEN_LINE).setBorder(Border.NO_BORDER));
+        document.add(sigDivider);
+
+        // Assinatura
+        Paragraph sigLine = new Paragraph("_________________________________________")
+                .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
+                .setTextAlignment(TextAlignment.CENTER).setMarginBottom(4f);
+        document.add(sigLine);
+
+        Paragraph sigLabel = new Paragraph("Assinatura do(a) empregado(a)")
+                .setFont(fontRegular).setFontSize(11f).setFontColor(DARK_GRAY)
+                .setTextAlignment(TextAlignment.CENTER);
+        document.add(sigLabel);
     }
 
     private void addOuterFrameLines(Document document) {
