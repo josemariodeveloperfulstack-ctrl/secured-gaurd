@@ -142,6 +142,25 @@ public class ReportController {
         }
     }
 
+    @PostMapping("/contas-a-pagar/custom-excel")
+    @Operation(summary = "Relatório Personalizado de Contas a Pagar em Excel", description = "Gera relatório Excel (.xlsx) dinâmico com o mesmo cabeçalho do PDF, filtros avançados, colunas selecionadas e agrupamento com subtotais")
+    public ResponseEntity<byte[]> generateCustomContasAPagarReportExcel(
+            @RequestBody com.z7design.secured_guard.dto.CustomContasAPagarReportRequestDTO request) {
+        try {
+            log.info("Recebida requisição para relatório Excel personalizado de contas a pagar: {}", request);
+            byte[] excelBytes = contasAPagarReportService.generateCustomContasAPagarReportExcel(request);
+            String filename = "relatorio-contas-a-pagar-personalizado-" + LocalDate.now() + ".xlsx";
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(excelBytes);
+        } catch (Exception e) {
+            log.error("Erro ao gerar relatório personalizado de contas a pagar em Excel: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
     @PostMapping({"/contas-a-receber/custom-pdf", "/accounts-receivable/custom-pdf"})
     @Operation(summary = "Relatório Personalizado de Contas a Receber em PDF", description = "Gera relatório PDF dinâmico de contas a receber com filtros avançados, colunas selecionadas e agrupamento executivo com subtotais")
     public ResponseEntity<byte[]> generateCustomContasAReceberReportPdf(

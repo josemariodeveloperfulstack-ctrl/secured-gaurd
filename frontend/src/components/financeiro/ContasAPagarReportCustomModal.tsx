@@ -8,7 +8,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
-import { FileText, Download, Filter, Columns, Loader2, Calendar, Building2, Tag, CheckSquare, Square, RotateCcw } from 'lucide-react';
+import { FileText, FileSpreadsheet, Download, Filter, Columns, Loader2, Calendar, Building2, Tag, CheckSquare, Square, RotateCcw } from 'lucide-react';
 import { contasAPagarService, CustomContasAPagarReportRequest, Supplier } from '@/services/contasAPagarService';
 import { formatDateForBackend } from '@/utils/dateUtils';
 import api from '@/lib/axios';
@@ -34,13 +34,13 @@ const AVAILABLE_COLUMNS: ColumnOption[] = [
   { id: 'company', label: 'Empresa (Sigla)', defaultChecked: false },
   { id: 'unit', label: 'Unidade', defaultChecked: true },
   { id: 'workSector', label: 'Setor de Trabalho', defaultChecked: true },
-  { id: 'category', label: 'Conta / Categoria', defaultChecked: true },
+  { id: 'category', label: 'Categoria', defaultChecked: true },
   { id: 'centroCusto', label: 'Centro de Custo', defaultChecked: false },
   { id: 'type', label: 'Tipo (Fixa/Variável)', defaultChecked: false },
   { id: 'amount', label: 'Valor (R$)', defaultChecked: true },
   { id: 'status', label: 'Status', defaultChecked: true },
   { id: 'barcode', label: 'Código de Barras', defaultChecked: false },
-  { id: 'observations', label: 'Observações / Anotações', defaultChecked: false },
+  { id: 'observations', label: 'Observações', defaultChecked: true },
 ];
 
 export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomModalProps> = ({
@@ -48,7 +48,8 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
   onOpenChange,
 }) => {
   const { toast } = useToast();
-  const [generating, setGenerating] = useState(false);
+  const [generatingFormat, setGeneratingFormat] = useState<'pdf' | 'excel' | null>(null);
+  const generating = generatingFormat !== null;
 
   // Listas de dados para filtros
   const [unidades, setUnidades] = useState<any[]>([]);
@@ -159,7 +160,7 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
     setEndDate(end);
   };
 
-  const handleGeneratePdf = async () => {
+  const handleGenerate = async (format: 'pdf' | 'excel') => {
     if (selectedColumns.length === 0) {
       toast({
         title: 'Atenção',
@@ -170,11 +171,11 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
     }
 
     try {
-      setGenerating(true);
+      setGeneratingFormat(format);
 
       const parsedExpiring = expiringInDays !== 'ALL' ? parseInt(expiringInDays, 10) : undefined;
 
-      const requestPayload = {
+      const requestPayload: CustomContasAPagarReportRequest = {
         startDate: startDate ? formatDateForBackend(startDate) : undefined,
         endDate: endDate ? formatDateForBackend(endDate) : undefined,
         dateField,
@@ -189,13 +190,15 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
         groupBy,
       };
 
-      const pdfBlob = await contasAPagarService.generateCustomPdfReport(requestPayload);
+      const blob = format === 'excel'
+        ? await contasAPagarService.generateCustomExcelReport(requestPayload)
+        : await contasAPagarService.generateCustomPdfReport(requestPayload);
 
-      // Download do arquivo
-      const url = window.URL.createObjectURL(pdfBlob);
+      const ext = format === 'excel' ? 'xlsx' : 'pdf';
+      const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `relatorio-contas-a-pagar-${new Date().toISOString().split('T')[0]}.pdf`;
+      a.download = `relatorio-contas-a-pagar-${new Date().toISOString().split('T')[0]}.${ext}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -203,19 +206,19 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
 
       toast({
         title: 'Sucesso',
-        description: 'Relatório personalizado gerado e baixado com sucesso!',
+        description: `Relatório personalizado em ${format === 'excel' ? 'Excel' : 'PDF'} gerado e baixado com sucesso!`,
       });
 
       onOpenChange(false);
     } catch (error: any) {
-      console.error('Erro ao gerar relatório personalizado em PDF:', error);
+      console.error(`Erro ao gerar relatório personalizado em ${format}:`, error);
       toast({
         title: 'Erro na geração',
-        description: error.response?.data?.message || 'Não foi possível gerar o PDF.',
+        description: error.response?.data?.message || `Não foi possível gerar o ${format === 'excel' ? 'Excel' : 'PDF'}.`,
         variant: 'destructive',
       });
     } finally {
-      setGenerating(false);
+      setGeneratingFormat(null);
     }
   };
 
@@ -231,7 +234,7 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
             Relatório Personalizado de Contas a Pagar
           </DialogTitle>
           <DialogDescription className="text-slate-400 text-xs mt-1.5 ml-11">
-            Configure filtros avançados, selecione o período ou vencimentos iminentes e defina as colunas do PDF oficial.
+            Configure filtros avançados, selecione o período ou vencimentos iminentes e defina as colunas do relatório oficial em PDF ou Excel.
           </DialogDescription>
         </div>
 
@@ -601,11 +604,29 @@ export const ContasAPagarReportCustomModal: React.FC<ContasAPagarReportCustomMod
             </Button>
             <Button
               type="button"
-              onClick={handleGeneratePdf}
+              onClick={() => handleGenerate('excel')}
+              disabled={generating || selectedColumns.length === 0}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg shadow-emerald-600/10"
+            >
+              {generatingFormat === 'excel' ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Gerando Excel...
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="w-4 h-4 mr-2" />
+                  Gerar Excel
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => handleGenerate('pdf')}
               disabled={generating || selectedColumns.length === 0}
               className="bg-amber-500 hover:bg-amber-400 text-black font-bold shadow-lg shadow-amber-500/10"
             >
-              {generating ? (
+              {generatingFormat === 'pdf' ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Gerando PDF...

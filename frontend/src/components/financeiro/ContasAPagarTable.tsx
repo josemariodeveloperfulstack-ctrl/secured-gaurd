@@ -74,6 +74,8 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
         conta.codigoBarras?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (conta.unitName && conta.unitName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (conta.workSector && conta.workSector.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (conta.categoria && conta.categoria.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (conta.observacoes && conta.observacoes.toLowerCase().includes(searchTerm.toLowerCase())) ||
         formatContaPlanoDeContas(conta).toLowerCase().includes(searchTerm.toLowerCase());
       
       const matchesStatus = !statusFilter || conta.status === statusFilter;
@@ -404,7 +406,7 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
         <CardContent className="bg-gray-800 p-0">
           <div className="overflow-x-auto w-full">
             <Table className="w-full table-fixed">
-              <colgroup><col style={{ width: '40px' }} /><col style={{ width: '92px' }} /><col style={{ width: '160px' }} /><col style={{ width: '150px' }} /><col style={{ width: '130px' }} /><col style={{ width: '68px' }} /><col style={{ width: '92px' }} /><col style={{ width: '92px' }} /><col style={{ width: '76px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '44px' }} /><col style={{ width: '84px' }} /><col style={{ width: '92px' }} /></colgroup>
+              <colgroup><col style={{ width: '40px' }} /><col style={{ width: '92px' }} /><col style={{ width: '160px' }} /><col style={{ width: '150px' }} /><col style={{ width: '110px' }} /><col style={{ width: '150px' }} /><col style={{ width: '68px' }} /><col style={{ width: '92px' }} /><col style={{ width: '92px' }} /><col style={{ width: '76px' }} /><col style={{ width: '96px' }} /><col style={{ width: '84px' }} /><col style={{ width: '44px' }} /><col style={{ width: '84px' }} /><col style={{ width: '92px' }} /></colgroup>
               <TableHeader>
                 <TableRow className="border-gray-600 bg-gray-700">
                   {/* Master Checkbox */}
@@ -427,7 +429,8 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2 whitespace-nowrap">Vencimento</TableHead>
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Fornecedor / Funcionário</TableHead>
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Descrição</TableHead>
-                  <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Conta</TableHead>
+                  <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Categoria</TableHead>
+                  <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Observações</TableHead>
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Empresa</TableHead>
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Unidade</TableHead>
                   <TableHead className="text-gray-200 font-semibold text-xs px-2 py-2">Setor</TableHead>
@@ -443,7 +446,8 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
                 {contasPaginadas.map((conta, index) => {
                   const nomeFornecedor = conta.employeeName || conta.fornecedor || '-';
                   const descricao = conta.descricao || '-';
-                  const contaLabel = formatContaPlanoDeContas(conta) || '-';
+                  const categoriaLabel = conta.categoria || '-';
+                  const observacoesLabel = conta.observacoes || '-';
                   const vencido = isBefore(conta.vencimento, new Date()) && conta.status === 'ABERTA';
                   const vencendo = isVencendoEmBreve(conta.vencimento) && conta.status === 'ABERTA';
                   const isSelected = conta.id ? selectedIds.has(conta.id) : false;
@@ -509,10 +513,17 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
                         </p>
                       </TableCell>
 
-                      {/* Conta */}
+                      {/* Categoria */}
                       <TableCell className="px-2 py-2">
-                        <p className="text-xs text-gray-400 truncate" title={contaLabel}>
-                          {contaLabel}
+                        <p className="text-xs text-gray-400 truncate" title={categoriaLabel}>
+                          {categoriaLabel}
+                        </p>
+                      </TableCell>
+
+                      {/* Observações */}
+                      <TableCell className="px-2 py-2">
+                        <p className="text-xs text-gray-400 truncate" title={observacoesLabel}>
+                          {observacoesLabel}
                         </p>
                       </TableCell>
 

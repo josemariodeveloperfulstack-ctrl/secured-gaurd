@@ -27,6 +27,24 @@ import com.z7design.secured_guard.repository.CompanyRepository;
 import com.z7design.secured_guard.util.CompanyDataFormatter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.ClientAnchor;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFPicture;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +64,7 @@ public class ContasAPagarReportService {
     private final InvoiceService invoiceService;
     private final ReportTemplateService reportTemplateService;
     private final StandardReportLayoutService standardReportLayoutService;
+    private final ExcelReportLayoutService excelReportLayoutService;
     private final CompanyRepository companyRepository;
 
     @org.springframework.beans.factory.annotation.Value("${app.upload.base-dir:${app.upload.dir:uploads}}")
@@ -55,10 +74,12 @@ public class ContasAPagarReportService {
             InvoiceService invoiceService,
             ReportTemplateService reportTemplateService,
             StandardReportLayoutService standardReportLayoutService,
+            ExcelReportLayoutService excelReportLayoutService,
             CompanyRepository companyRepository) {
         this.invoiceService = invoiceService;
         this.reportTemplateService = reportTemplateService;
         this.standardReportLayoutService = standardReportLayoutService;
+        this.excelReportLayoutService = excelReportLayoutService;
         this.companyRepository = companyRepository;
     }
 
@@ -252,93 +273,534 @@ public class ContasAPagarReportService {
     public byte[] generateCustomContasAPagarReportPDF(CustomContasAPagarReportRequestDTO req) throws IOException {
         log.info("Gerando relatório PDF personalizado de contas a pagar: {}", req);
         try {
-            List<Invoice> allInvoices = invoiceService.findAll();
-
-            List<Invoice> filtered = allInvoices.stream().filter(invoice -> {
-                LocalDate targetDate = invoice.getDueDate();
-                if ("issueDate".equalsIgnoreCase(req.getDateField())) {
-                    targetDate = invoice.getIssueDate();
-                } else if ("paymentDate".equalsIgnoreCase(req.getDateField())) {
-                    targetDate = invoice.getPaymentDate();
-                }
-
-                if (req.getStartDate() != null && (targetDate == null || targetDate.isBefore(req.getStartDate()))) {
-                    return false;
-                }
-                if (req.getEndDate() != null && (targetDate == null || targetDate.isAfter(req.getEndDate()))) {
-                    return false;
-                }
-                if (req.getStatus() != null && invoice.getStatus() != req.getStatus()) {
-                    return false;
-                }
-                if (req.getExpiringInDays() != null && req.getExpiringInDays() > 0) {
-                    LocalDate today = LocalDate.now();
-                    LocalDate maxDueDate = today.plusDays(req.getExpiringInDays());
-                    if (invoice.getDueDate() == null || invoice.getDueDate().isBefore(today) || invoice.getDueDate().isAfter(maxDueDate)) {
-                        return false;
-                    }
-                    if (invoice.getStatus() != ExpenseStatus.PENDENTE) {
-                        return false;
-                    }
-                }
-                if (req.getType() != null && invoice.getType() != req.getType()) {
-                    return false;
-                }
-                if (req.getSupplierId() != null && (invoice.getSupplier() == null || !req.getSupplierId().equals(invoice.getSupplier().getId()))) {
-                    return false;
-                }
-                if (req.getUnitId() != null && (invoice.getUnit() == null || !req.getUnitId().equals(invoice.getUnit().getId()))) {
-                    return false;
-                }
-                if (req.getWorkSector() != null && !req.getWorkSector().isBlank()) {
-                    if (invoice.getWorkSector() == null || !invoice.getWorkSector().toLowerCase().contains(req.getWorkSector().trim().toLowerCase())) {
-                        return false;
-                    }
-                }
-                if (req.getCompanySigla() != null && !req.getCompanySigla().isBlank() && !"TODAS".equalsIgnoreCase(req.getCompanySigla())) {
-                    if (invoice.getCompanySigla() == null || !invoice.getCompanySigla().equalsIgnoreCase(req.getCompanySigla().trim())) {
-                        return false;
-                    }
-                }
-                if (req.getSubcategoriaId() != null && (invoice.getSubcategoria() == null || !req.getSubcategoriaId().equals(invoice.getSubcategoria().getId()))) {
-                    return false;
-                }
-                if (req.getEmployeeId() != null && (invoice.getEmployee() == null || !req.getEmployeeId().equals(invoice.getEmployee().getId()))) {
-                    return false;
-                }
-                return true;
-            }).sorted((a, b) -> {
-                LocalDate dA = a.getDueDate();
-                LocalDate dB = b.getDueDate();
-                if ("issueDate".equalsIgnoreCase(req.getDateField())) {
-                    dA = a.getIssueDate();
-                    dB = b.getIssueDate();
-                } else if ("paymentDate".equalsIgnoreCase(req.getDateField())) {
-                    dA = a.getPaymentDate();
-                    dB = b.getPaymentDate();
-                }
-                if (dA == null && dB == null) return 0;
-                if (dA == null) return 1;
-                if (dB == null) return -1;
-                int cmpDate = dA.compareTo(dB);
-                if (cmpDate != 0) return cmpDate;
-
-                String sA = getFornecedorOuFuncionario(a);
-                String sB = getFornecedorOuFuncionario(b);
-                int cmpSupp = sA.compareToIgnoreCase(sB);
-                if (cmpSupp != 0) return cmpSupp;
-
-                String descA = a.getDescription() != null ? a.getDescription() : "";
-                String descB = b.getDescription() != null ? b.getDescription() : "";
-                return descA.compareToIgnoreCase(descB);
-            }).collect(Collectors.toList());
-
-            log.info("Contas filtradas para o relatório personalizado: {} de {}", filtered.size(), allInvoices.size());
+            List<Invoice> filtered = filterAndSortCustomInvoices(req);
             return generateCustomPdfDocument(filtered, req);
         } catch (Exception e) {
             log.error("Erro ao gerar PDF personalizado de contas a pagar: {}", e.getMessage(), e);
             throw new IOException("Erro ao gerar relatório PDF personalizado: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Gera relatório personalizado de Contas a Pagar em Excel (.xlsx)
+     * com o mesmo cabeçalho institucional, identificação/filtros e colunas dinâmicas do PDF.
+     */
+    @Transactional(readOnly = true)
+    public byte[] generateCustomContasAPagarReportExcel(CustomContasAPagarReportRequestDTO req) throws IOException {
+        log.info("Gerando relatório Excel personalizado de contas a pagar: {}", req);
+        try {
+            List<Invoice> filtered = filterAndSortCustomInvoices(req);
+            return generateCustomExcelDocument(filtered, req);
+        } catch (Exception e) {
+            log.error("Erro ao gerar Excel personalizado de contas a pagar: {}", e.getMessage(), e);
+            throw new IOException("Erro ao gerar relatório Excel personalizado: " + e.getMessage(), e);
+        }
+    }
+
+    private List<Invoice> filterAndSortCustomInvoices(CustomContasAPagarReportRequestDTO req) {
+        List<Invoice> allInvoices = invoiceService.findAll();
+
+        List<Invoice> filtered = allInvoices.stream().filter(invoice -> {
+            LocalDate targetDate = invoice.getDueDate();
+            if ("issueDate".equalsIgnoreCase(req.getDateField())) {
+                targetDate = invoice.getIssueDate();
+            } else if ("paymentDate".equalsIgnoreCase(req.getDateField())) {
+                targetDate = invoice.getPaymentDate();
+            }
+
+            if (req.getStartDate() != null && (targetDate == null || targetDate.isBefore(req.getStartDate()))) {
+                return false;
+            }
+            if (req.getEndDate() != null && (targetDate == null || targetDate.isAfter(req.getEndDate()))) {
+                return false;
+            }
+            if (req.getStatus() != null && invoice.getStatus() != req.getStatus()) {
+                return false;
+            }
+            if (req.getExpiringInDays() != null && req.getExpiringInDays() > 0) {
+                LocalDate today = LocalDate.now();
+                LocalDate maxDueDate = today.plusDays(req.getExpiringInDays());
+                if (invoice.getDueDate() == null || invoice.getDueDate().isBefore(today) || invoice.getDueDate().isAfter(maxDueDate)) {
+                    return false;
+                }
+                if (invoice.getStatus() != ExpenseStatus.PENDENTE) {
+                    return false;
+                }
+            }
+            if (req.getType() != null && invoice.getType() != req.getType()) {
+                return false;
+            }
+            if (req.getSupplierId() != null && (invoice.getSupplier() == null || !req.getSupplierId().equals(invoice.getSupplier().getId()))) {
+                return false;
+            }
+            if (req.getUnitId() != null && (invoice.getUnit() == null || !req.getUnitId().equals(invoice.getUnit().getId()))) {
+                return false;
+            }
+            if (req.getWorkSector() != null && !req.getWorkSector().isBlank()) {
+                if (invoice.getWorkSector() == null || !invoice.getWorkSector().toLowerCase().contains(req.getWorkSector().trim().toLowerCase())) {
+                    return false;
+                }
+            }
+            if (req.getCompanySigla() != null && !req.getCompanySigla().isBlank() && !"TODAS".equalsIgnoreCase(req.getCompanySigla())) {
+                if (invoice.getCompanySigla() == null || !invoice.getCompanySigla().equalsIgnoreCase(req.getCompanySigla().trim())) {
+                    return false;
+                }
+            }
+            if (req.getSubcategoriaId() != null && (invoice.getSubcategoria() == null || !req.getSubcategoriaId().equals(invoice.getSubcategoria().getId()))) {
+                return false;
+            }
+            if (req.getEmployeeId() != null && (invoice.getEmployee() == null || !req.getEmployeeId().equals(invoice.getEmployee().getId()))) {
+                return false;
+            }
+            return true;
+        }).sorted((a, b) -> {
+            LocalDate dA = a.getDueDate();
+            LocalDate dB = b.getDueDate();
+            if ("issueDate".equalsIgnoreCase(req.getDateField())) {
+                dA = a.getIssueDate();
+                dB = b.getIssueDate();
+            } else if ("paymentDate".equalsIgnoreCase(req.getDateField())) {
+                dA = a.getPaymentDate();
+                dB = b.getPaymentDate();
+            }
+            if (dA == null && dB == null) return 0;
+            if (dA == null) return 1;
+            if (dB == null) return -1;
+            int cmpDate = dA.compareTo(dB);
+            if (cmpDate != 0) return cmpDate;
+
+            String sA = getFornecedorOuFuncionario(a);
+            String sB = getFornecedorOuFuncionario(b);
+            int cmpSupp = sA.compareToIgnoreCase(sB);
+            if (cmpSupp != 0) return cmpSupp;
+
+            String descA = a.getDescription() != null ? a.getDescription() : "";
+            String descB = b.getDescription() != null ? b.getDescription() : "";
+            return descA.compareToIgnoreCase(descB);
+        }).collect(Collectors.toList());
+
+        log.info("Contas filtradas para o relatório personalizado: {} de {}", filtered.size(), allInvoices.size());
+        return filtered;
+    }
+
+    private byte[] generateCustomExcelDocument(List<Invoice> invoices, CustomContasAPagarReportRequestDTO req) throws IOException {
+        Company company = resolveCompany(req != null ? req.getCompanySigla() : null, req != null ? req.getCompanyId() : null);
+
+        List<String> cols = req.getSelectedColumns();
+        if (cols == null || cols.isEmpty()) {
+            cols = Arrays.asList("dueDate", "description", "supplier", "unit", "workSector", "category", "observations", "amount", "status");
+        }
+
+        int totalCols = cols.size();
+        int lastColIdx = Math.max(totalCols - 1, 5);
+        int splitCol = Math.max(2, lastColIdx / 2);
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("Contas a Pagar");
+
+            String periodBadge = "TODOS OS REGISTROS";
+            if (req.getStartDate() != null && req.getEndDate() != null) {
+                periodBadge = req.getStartDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " a "
+                        + req.getEndDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            }
+
+            // 1. Cabeçalho Executivo Dark Navy idêntico ao PDF (logo, empresa, CNPJ/endereço, título, badge e barra degradê)
+            int rowIdx = addExcelExecutiveHeader(sheet, workbook, company, "RELATÓRIO DE CONTAS A PAGAR", "CONTAS A PAGAR", periodBadge, lastColIdx, splitCol);
+
+            // Estilos reutilizáveis (paleta idêntica ao PDF)
+            XSSFColor redPrimaryColor = new XSSFColor(new byte[]{(byte) 220, 38, 38}, null);
+            XSSFColor slateLightColor = new XSSFColor(new byte[]{(byte) 241, (byte) 245, (byte) 249}, null);
+            XSSFColor slateLabelColor = new XSSFColor(new byte[]{71, 85, 105}, null);
+            XSSFColor slateDarkColor = new XSSFColor(new byte[]{30, 41, 59}, null);
+
+            XSSFFont sectionFont = workbook.createFont();
+            sectionFont.setBold(true);
+            sectionFont.setFontHeightInPoints((short) 10);
+            sectionFont.setColor(redPrimaryColor);
+
+            XSSFCellStyle sectionStyle = workbook.createCellStyle();
+            sectionStyle.setFont(sectionFont);
+            sectionStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+            XSSFFont labelFont = workbook.createFont();
+            labelFont.setBold(true);
+            labelFont.setFontHeightInPoints((short) 9);
+            labelFont.setColor(slateLabelColor);
+
+            XSSFCellStyle filterLabelStyle = workbook.createCellStyle();
+            filterLabelStyle.setFont(labelFont);
+            filterLabelStyle.setFillForegroundColor(slateLightColor);
+            filterLabelStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            filterLabelStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            filterLabelStyle.setBorderBottom(BorderStyle.THIN);
+            filterLabelStyle.setBorderTop(BorderStyle.THIN);
+            filterLabelStyle.setBorderLeft(BorderStyle.THIN);
+            filterLabelStyle.setBorderRight(BorderStyle.THIN);
+
+            XSSFFont valueFont = workbook.createFont();
+            valueFont.setFontHeightInPoints((short) 9);
+            valueFont.setColor(slateDarkColor);
+
+            XSSFCellStyle filterValueStyle = workbook.createCellStyle();
+            filterValueStyle.setFont(valueFont);
+            filterValueStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            filterValueStyle.setBorderBottom(BorderStyle.THIN);
+            filterValueStyle.setBorderTop(BorderStyle.THIN);
+            filterValueStyle.setBorderLeft(BorderStyle.THIN);
+            filterValueStyle.setBorderRight(BorderStyle.THIN);
+
+            XSSFFont headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerFont.setFontHeightInPoints((short) 10);
+            headerFont.setColor(IndexedColors.WHITE.getIndex());
+
+            XSSFCellStyle tableHeaderStyle = workbook.createCellStyle();
+            tableHeaderStyle.setFont(headerFont);
+            tableHeaderStyle.setFillForegroundColor(slateDarkColor);
+            tableHeaderStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            tableHeaderStyle.setAlignment(HorizontalAlignment.CENTER);
+            tableHeaderStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            tableHeaderStyle.setBorderBottom(BorderStyle.THIN);
+            tableHeaderStyle.setBorderTop(BorderStyle.THIN);
+            tableHeaderStyle.setBorderLeft(BorderStyle.THIN);
+            tableHeaderStyle.setBorderRight(BorderStyle.THIN);
+
+            CellStyle dataStyle = workbook.createCellStyle();
+            dataStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            dataStyle.setBorderBottom(BorderStyle.THIN);
+            dataStyle.setBorderTop(BorderStyle.THIN);
+            dataStyle.setBorderLeft(BorderStyle.THIN);
+            dataStyle.setBorderRight(BorderStyle.THIN);
+
+            CellStyle amountStyle = workbook.createCellStyle();
+            amountStyle.cloneStyleFrom(dataStyle);
+            amountStyle.setAlignment(HorizontalAlignment.RIGHT);
+
+            XSSFCellStyle subtotalStyle = workbook.createCellStyle();
+            subtotalStyle.setFont(labelFont);
+            subtotalStyle.setFillForegroundColor(slateLightColor);
+            subtotalStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            subtotalStyle.setAlignment(HorizontalAlignment.RIGHT);
+            subtotalStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            subtotalStyle.setBorderBottom(BorderStyle.MEDIUM);
+            subtotalStyle.setBorderTop(BorderStyle.THIN);
+
+            // 2. Identificação e Filtros do Relatório (espelho do cabeçalho de filtros do PDF)
+            BigDecimal totalGeral = invoices.stream()
+                    .map(Invoice::getAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            long contasAbertas = invoices.stream().filter(i -> i.getStatus() == ExpenseStatus.PENDENTE).count();
+            long contasPagas = invoices.stream().filter(i -> i.getStatus() == ExpenseStatus.PAGA || i.getStatus() == ExpenseStatus.PAGA_ANTERIORMENTE).count();
+            String statusStr = req.getStatus() != null ? getStatusDisplayName(req.getStatus()) : "Todos (Abertas: " + contasAbertas + " | Pagas: " + contasPagas + ")";
+            String empStr = req.getCompanySigla() != null && !req.getCompanySigla().isBlank() ? req.getCompanySigla() : "Todas as Empresas";
+            String setorStr = req.getWorkSector() != null && !req.getWorkSector().isBlank() ? req.getWorkSector() : "Todos os Setores";
+
+            Row sec1Row = sheet.createRow(rowIdx++);
+            sec1Row.setHeightInPoints(18f);
+            sec1Row.createCell(0).setCellValue("IDENTIFICAÇÃO E FILTROS DO RELATÓRIO");
+            sec1Row.getCell(0).setCellStyle(sectionStyle);
+            sheet.addMergedRegion(new CellRangeAddress(sec1Row.getRowNum(), sec1Row.getRowNum(), 0, lastColIdx));
+
+            rowIdx = addExcelFilterRow(sheet, rowIdx, "PERÍODO:", periodBadge, "TOTAL REGISTROS:", String.valueOf(invoices.size()), filterLabelStyle, filterValueStyle, splitCol, lastColIdx);
+            rowIdx = addExcelFilterRow(sheet, rowIdx, "STATUS:", statusStr, "VALOR TOTAL:", formatCurrency(totalGeral), filterLabelStyle, filterValueStyle, splitCol, lastColIdx);
+            rowIdx = addExcelFilterRow(sheet, rowIdx, "EMPRESA:", empStr, "SETOR:", setorStr, filterLabelStyle, filterValueStyle, splitCol, lastColIdx);
+            rowIdx++;
+
+            // 3. Detalhamento das Contas a Pagar
+            Row sec2Row = sheet.createRow(rowIdx++);
+            sec2Row.setHeightInPoints(18f);
+            sec2Row.createCell(0).setCellValue("DETALHAMENTO DAS CONTAS A PAGAR");
+            sec2Row.getCell(0).setCellStyle(sectionStyle);
+            sheet.addMergedRegion(new CellRangeAddress(sec2Row.getRowNum(), sec2Row.getRowNum(), 0, lastColIdx));
+
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            String groupMode = req.getGroupBy() != null ? req.getGroupBy().toUpperCase() : "UNIT_SECTOR";
+
+            if (invoices.isEmpty()) {
+                Row emptyRow = sheet.createRow(rowIdx++);
+                emptyRow.createCell(0).setCellValue("Nenhuma conta a pagar encontrada com os filtros selecionados.");
+            } else if (!"NONE".equals(groupMode)) {
+                Map<String, List<Invoice>> grouped = groupInvoices(invoices, groupMode, req);
+                for (Map.Entry<String, List<Invoice>> entry : grouped.entrySet()) {
+                    Row groupRow = sheet.createRow(rowIdx++);
+                    groupRow.createCell(0).setCellValue(entry.getKey().toUpperCase());
+                    for (int c = 0; c <= lastColIdx; c++) {
+                        org.apache.poi.ss.usermodel.Cell cell = groupRow.getCell(c) != null ? groupRow.getCell(c) : groupRow.createCell(c);
+                        cell.setCellStyle(filterLabelStyle);
+                    }
+                    sheet.addMergedRegion(new CellRangeAddress(groupRow.getRowNum(), groupRow.getRowNum(), 0, lastColIdx));
+
+                    rowIdx = writeExcelTableHeaderAndRows(sheet, rowIdx, cols, entry.getValue(), dateFormatter, tableHeaderStyle, dataStyle, amountStyle);
+
+                    BigDecimal subtotal = entry.getValue().stream()
+                            .map(Invoice::getAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    Row subRow = sheet.createRow(rowIdx++);
+                    subRow.createCell(0).setCellValue(String.format("Subtotal (%d conta%s): %s",
+                            entry.getValue().size(), entry.getValue().size() > 1 ? "s" : "", formatCurrency(subtotal)));
+                    for (int c = 0; c <= lastColIdx; c++) {
+                        org.apache.poi.ss.usermodel.Cell cell = subRow.getCell(c) != null ? subRow.getCell(c) : subRow.createCell(c);
+                        cell.setCellStyle(subtotalStyle);
+                    }
+                    sheet.addMergedRegion(new CellRangeAddress(subRow.getRowNum(), subRow.getRowNum(), 0, lastColIdx));
+                    rowIdx++;
+                }
+            } else {
+                rowIdx = writeExcelTableHeaderAndRows(sheet, rowIdx, cols, invoices, dateFormatter, tableHeaderStyle, dataStyle, amountStyle);
+            }
+
+            // Total Geral
+            Row totalRow = sheet.createRow(rowIdx);
+            totalRow.createCell(0).setCellValue(String.format("TOTAL GERAL (%d conta%s): %s",
+                    invoices.size(), invoices.size() == 1 ? "" : "s", formatCurrency(totalGeral)));
+            for (int c = 0; c <= lastColIdx; c++) {
+                org.apache.poi.ss.usermodel.Cell cell = totalRow.getCell(c) != null ? totalRow.getCell(c) : totalRow.createCell(c);
+                cell.setCellStyle(subtotalStyle);
+            }
+            sheet.addMergedRegion(new CellRangeAddress(totalRow.getRowNum(), totalRow.getRowNum(), 0, lastColIdx));
+
+            for (int c = 0; c <= lastColIdx; c++) {
+                try {
+                    sheet.autoSizeColumn(c);
+                    int currentWidth = sheet.getColumnWidth(c);
+                    if (currentWidth > 12000) {
+                        sheet.setColumnWidth(c, 12000);
+                    } else if (currentWidth < 3000) {
+                        sheet.setColumnWidth(c, 3000);
+                    }
+                } catch (Throwable ignored) {
+                    sheet.setColumnWidth(c, 5000);
+                }
+            }
+
+            workbook.write(baos);
+            return baos.toByteArray();
+        }
+    }
+
+    private int addExcelExecutiveHeader(Sheet sheet, XSSFWorkbook workbook, Company company,
+            String reportTitle, String badgeText, String periodText, int lastColIdx, int splitCol) {
+        XSSFColor darkNavy = new XSSFColor(new byte[]{15, 23, 42}, null);       // #0f172a
+        XSSFColor lightSlate = new XSSFColor(new byte[]{(byte) 203, (byte) 213, (byte) 225}, null); // #cbd5e1
+        XSSFColor mutedSlate = new XSSFColor(new byte[]{(byte) 148, (byte) 163, (byte) 184}, null); // #94a3b8
+        XSSFColor coralRed = new XSSFColor(new byte[]{(byte) 248, 113, 113}, null); // #f87171
+        XSSFColor goldColor = new XSSFColor(new byte[]{(byte) 251, (byte) 191, 36}, null); // #fbbf24
+        XSSFColor redBar = new XSSFColor(new byte[]{(byte) 220, 38, 38}, null);   // #dc2626
+        XSSFColor orangeBar = new XSSFColor(new byte[]{(byte) 249, 115, 22}, null); // #f97316
+        XSSFColor yellowBar = new XSSFColor(new byte[]{(byte) 234, (byte) 179, 8}, null); // #eab308
+
+        XSSFFont compFont = workbook.createFont();
+        compFont.setBold(true);
+        compFont.setFontHeightInPoints((short) 11);
+        compFont.setColor(IndexedColors.WHITE.getIndex());
+
+        XSSFCellStyle compStyle = workbook.createCellStyle();
+        compStyle.setFont(compFont);
+        compStyle.setFillForegroundColor(darkNavy);
+        compStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        compStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+        XSSFFont addrFont = workbook.createFont();
+        addrFont.setFontHeightInPoints((short) 8);
+        addrFont.setColor(lightSlate);
+
+        XSSFCellStyle addrStyle = workbook.createCellStyle();
+        addrStyle.setFont(addrFont);
+        addrStyle.setFillForegroundColor(darkNavy);
+        addrStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        addrStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+        XSSFFont titleFont = workbook.createFont();
+        titleFont.setBold(true);
+        titleFont.setFontHeightInPoints((short) 13);
+        titleFont.setColor(coralRed);
+
+        XSSFCellStyle titleStyle = workbook.createCellStyle();
+        titleStyle.setFont(titleFont);
+        titleStyle.setFillForegroundColor(darkNavy);
+        titleStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        titleStyle.setAlignment(HorizontalAlignment.RIGHT);
+        titleStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+        XSSFFont periodFont = workbook.createFont();
+        periodFont.setBold(true);
+        periodFont.setFontHeightInPoints((short) 9);
+        periodFont.setColor(goldColor);
+
+        XSSFCellStyle periodStyle = workbook.createCellStyle();
+        periodStyle.setFont(periodFont);
+        periodStyle.setFillForegroundColor(darkNavy);
+        periodStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        periodStyle.setAlignment(HorizontalAlignment.RIGHT);
+        periodStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+        XSSFFont dateFont = workbook.createFont();
+        dateFont.setFontHeightInPoints((short) 8);
+        dateFont.setColor(mutedSlate);
+
+        XSSFCellStyle dateStyle = workbook.createCellStyle();
+        dateStyle.setFont(dateFont);
+        dateStyle.setFillForegroundColor(darkNavy);
+        dateStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        dateStyle.setAlignment(HorizontalAlignment.RIGHT);
+        dateStyle.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+
+        XSSFCellStyle navyBlankStyle = workbook.createCellStyle();
+        navyBlankStyle.setFillForegroundColor(darkNavy);
+        navyBlankStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+        String compName = (company != null && company.getName() != null && !company.getName().isBlank())
+                ? company.getName().toUpperCase()
+                : "PROMOVER VIGILÂNCIA PATRIMONIAL LTDA";
+        StringBuilder addressSb = new StringBuilder();
+        if (company != null) {
+            if (company.getCnpj() != null && !company.getCnpj().isBlank()) {
+                addressSb.append("CNPJ: ").append(CompanyDataFormatter.formatCnpj(company.getCnpj()));
+            }
+            String fullAddr = CompanyDataFormatter.formatFullAddress(company);
+            if (fullAddr != null && !fullAddr.isBlank()) {
+                if (addressSb.length() > 0) addressSb.append(" • ");
+                addressSb.append(fullAddr);
+            }
+        }
+        if (addressSb.length() == 0) {
+            addressSb.append("CNPJ: 43.576.260/0001-12 • Rua Marte, 526 - Jardim Riacho das Pedras - Contagem/MG - 32241-250");
+        }
+
+        // Rows 0, 1, 2: Banner Dark Navy
+        for (int r = 0; r < 3; r++) {
+            Row row = sheet.createRow(r);
+            row.setHeightInPoints(r == 0 ? 24f : (r == 1 ? 18f : 16f));
+            for (int c = 0; c <= lastColIdx; c++) {
+                row.createCell(c).setCellStyle(navyBlankStyle);
+            }
+        }
+
+        // Esquerda: Nome da empresa + CNPJ/endereço
+        Row r0 = sheet.getRow(0);
+        Row r1 = sheet.getRow(1);
+        Row r2 = sheet.getRow(2);
+
+        r0.getCell(1).setCellValue(compName);
+        for (int c = 1; c <= splitCol; c++) r0.getCell(c).setCellStyle(compStyle);
+        sheet.addMergedRegion(new CellRangeAddress(0, 0, 1, splitCol));
+
+        r1.getCell(1).setCellValue(addressSb.toString());
+        for (int c = 1; c <= splitCol; c++) r1.getCell(c).setCellStyle(addrStyle);
+        sheet.addMergedRegion(new CellRangeAddress(1, 1, 1, splitCol));
+
+        // Direita: Título + Badge/Período + Data de Emissão
+        r0.getCell(splitCol + 1).setCellValue(reportTitle != null ? reportTitle.toUpperCase() : "RELATÓRIO DE CONTAS A PAGAR");
+        for (int c = splitCol + 1; c <= lastColIdx; c++) r0.getCell(c).setCellStyle(titleStyle);
+        if (splitCol + 1 < lastColIdx) sheet.addMergedRegion(new CellRangeAddress(0, 0, splitCol + 1, lastColIdx));
+
+        String metaText = (badgeText != null ? badgeText.toUpperCase() + "   " : "") + (periodText != null ? periodText : "");
+        r1.getCell(splitCol + 1).setCellValue(metaText.trim());
+        for (int c = splitCol + 1; c <= lastColIdx; c++) r1.getCell(c).setCellStyle(periodStyle);
+        if (splitCol + 1 < lastColIdx) sheet.addMergedRegion(new CellRangeAddress(1, 1, splitCol + 1, lastColIdx));
+
+        r2.getCell(splitCol + 1).setCellValue("Data de Emissão: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+        for (int c = splitCol + 1; c <= lastColIdx; c++) r2.getCell(c).setCellStyle(dateStyle);
+        if (splitCol + 1 < lastColIdx) sheet.addMergedRegion(new CellRangeAddress(2, 2, splitCol + 1, lastColIdx));
+
+        // Logo na coluna 0 (rows 0..2)
+        try {
+            byte[] logoBytes = loadCompanyLogoBytes(company);
+            if (logoBytes != null && logoBytes.length > 0) {
+                int picIdx = workbook.addPicture(logoBytes, Workbook.PICTURE_TYPE_PNG);
+                XSSFDrawing drawing = (XSSFDrawing) sheet.createDrawingPatriarch();
+                XSSFClientAnchor anchor = new XSSFClientAnchor(50000, 20000, 0, 0, 0, 0, 1, 3);
+                anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_AND_RESIZE);
+                XSSFPicture pic = drawing.createPicture(anchor, picIdx);
+                pic.resize(0.85, 0.85);
+            }
+        } catch (Exception e) {
+            log.debug("Não foi possível inserir logo no Excel: {}", e.getMessage());
+        }
+
+        // Row 3: Barra degradê (Vermelho -> Laranja -> Ouro)
+        Row gradRow = sheet.createRow(3);
+        gradRow.setHeightInPoints(4f);
+        XSSFCellStyle redStyle = workbook.createCellStyle();
+        redStyle.setFillForegroundColor(redBar);
+        redStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        XSSFCellStyle orangeStyle = workbook.createCellStyle();
+        orangeStyle.setFillForegroundColor(orangeBar);
+        orangeStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        XSSFCellStyle yellowStyle = workbook.createCellStyle();
+        yellowStyle.setFillForegroundColor(yellowBar);
+        yellowStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+        int redEnd = Math.max(0, (int) Math.floor((lastColIdx + 1) * 0.40) - 1);
+        int orangeEnd = Math.max(redEnd + 1, (int) Math.floor((lastColIdx + 1) * 0.75) - 1);
+        for (int c = 0; c <= lastColIdx; c++) {
+            org.apache.poi.ss.usermodel.Cell cell = gradRow.createCell(c);
+            cell.setCellStyle(c <= redEnd ? redStyle : (c <= orangeEnd ? orangeStyle : yellowStyle));
+        }
+
+        // Row 4: Espaço
+        Row spacer = sheet.createRow(4);
+        spacer.setHeightInPoints(6f);
+        return 5;
+    }
+
+    private int addExcelFilterRow(Sheet sheet, int rowIdx, String l1, String v1, String l2, String v2,
+            CellStyle labelStyle, CellStyle valueStyle, int splitCol, int lastColIdx) {
+        Row row = sheet.createRow(rowIdx++);
+        row.setHeightInPoints(18f);
+        for (int c = 0; c <= lastColIdx; c++) {
+            row.createCell(c);
+        }
+        row.getCell(0).setCellValue(l1);
+        row.getCell(0).setCellStyle(labelStyle);
+
+        row.getCell(1).setCellValue(v1);
+        for (int c = 1; c <= splitCol; c++) row.getCell(c).setCellStyle(valueStyle);
+        if (1 < splitCol) sheet.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 1, splitCol));
+
+        row.getCell(splitCol + 1).setCellValue(l2);
+        row.getCell(splitCol + 1).setCellStyle(labelStyle);
+
+        int val2Start = splitCol + 2;
+        if (val2Start <= lastColIdx) {
+            row.getCell(val2Start).setCellValue(v2);
+            for (int c = val2Start; c <= lastColIdx; c++) row.getCell(c).setCellStyle(valueStyle);
+            if (val2Start < lastColIdx) sheet.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), val2Start, lastColIdx));
+        }
+        return rowIdx;
+    }
+
+    private int writeExcelTableHeaderAndRows(Sheet sheet, int rowIdx, List<String> cols, List<Invoice> rows,
+            DateTimeFormatter dateFormatter, CellStyle headerStyle, CellStyle dataStyle, CellStyle amountStyle) {
+        Row headerRow = sheet.createRow(rowIdx++);
+        headerRow.setHeightInPoints(22f);
+        for (int i = 0; i < cols.size(); i++) {
+            org.apache.poi.ss.usermodel.Cell cell = headerRow.createCell(i);
+            cell.setCellValue(getColumnHeaderLabel(cols.get(i)));
+            cell.setCellStyle(headerStyle);
+        }
+
+        for (Invoice inv : rows) {
+            Row r = sheet.createRow(rowIdx++);
+            for (int i = 0; i < cols.size(); i++) {
+                String colKey = cols.get(i);
+                org.apache.poi.ss.usermodel.Cell cell = r.createCell(i);
+                cell.setCellValue(getExcelColumnValue(colKey, inv, dateFormatter));
+                cell.setCellStyle("amount".equals(colKey) || "valor".equals(colKey) ? amountStyle : dataStyle);
+            }
+        }
+        return rowIdx;
+    }
+
+    private String getExcelColumnValue(String colKey, Invoice inv, DateTimeFormatter dateFormatter) {
+        return switch (colKey) {
+            case "description", "descricao" -> inv.getDescription() != null ? inv.getDescription() : "-";
+            case "supplier", "fornecedor" -> getFornecedorOuFuncionario(inv);
+            default -> getColumnValue(colKey, inv, dateFormatter, 1);
+        };
     }
 
     /**
@@ -410,7 +872,7 @@ public class ContasAPagarReportService {
 
             List<String> cols = req.getSelectedColumns();
             if (cols == null || cols.isEmpty()) {
-                cols = Arrays.asList("dueDate", "description", "supplier", "unit", "workSector", "category", "amount", "status");
+                cols = Arrays.asList("dueDate", "description", "supplier", "unit", "workSector", "category", "observations", "amount", "status");
             }
 
             if (invoices.isEmpty()) {
@@ -606,98 +1068,96 @@ public class ContasAPagarReportService {
     // ==========================================
 
     private Image loadCompanyLogoImage(Company company) {
-        String logoUrl = company != null ? company.getLogoUrl() : null;
-        try {
-            ImageData imageData = null;
-
-            // 1. Tenta carregar pelo logoUrl cadastrado na empresa
-            if (logoUrl != null && !logoUrl.isBlank()) {
-                if (logoUrl.startsWith("http://") || logoUrl.startsWith("https://")) {
-                    try {
-                        imageData = ImageDataFactory.create(logoUrl);
-                    } catch (Exception ex) {
-                        log.debug("Falha ao carregar logo por URL remota: {}", ex.getMessage());
-                    }
-                }
-
-                if (imageData == null) {
-                    // Resolução de diretórios de uploads locais
-                    String clean = logoUrl.replace("/api/uploads/companies/logos/", "")
-                            .replace("api/uploads/companies/logos/", "")
-                            .replace("/uploads/companies/logos/", "")
-                            .replace("uploads/companies/logos/", "");
-                    
-                    java.nio.file.Path[] uploadCandidates = new java.nio.file.Path[] {
-                            java.nio.file.Paths.get(logoUrl),
-                            java.nio.file.Paths.get("backend", "uploads", "companies", "logos", clean),
-                            java.nio.file.Paths.get("uploads", "companies", "logos", clean),
-                            java.nio.file.Paths.get(uploadDir != null ? uploadDir : "uploads", "companies", "logos", clean),
-                            java.nio.file.Paths.get("c:/dev/secured-guard/backend/uploads/companies/logos", clean),
-                            java.nio.file.Paths.get("c:/dev/secured-guard/uploads/companies/logos", clean)
-                    };
-
-                    for (java.nio.file.Path p : uploadCandidates) {
-                        if (java.nio.file.Files.exists(p)) {
-                            try {
-                                imageData = ImageDataFactory.create(java.nio.file.Files.readAllBytes(p));
-                                break;
-                            } catch (Exception ignored) {}
-                        }
-                    }
-                }
-            }
-
-            // 2. Busca o logo original da Promover com fundo transparente natural
-            if (imageData == null) {
-                String[] classpathResources = new String[] {
-                        "static/certificates/nr06/promover-logo.png",
-                        "static/email-marketing/promover-logomarca.png",
-                        "static/email-marketing/promover-logo.png"
-                };
-
-                for (String cpRes : classpathResources) {
-                    try {
-                        org.springframework.core.io.ClassPathResource cpr = new org.springframework.core.io.ClassPathResource(cpRes);
-                        if (cpr.exists()) {
-                            try (java.io.InputStream is = cpr.getInputStream()) {
-                                byte[] bytes = is.readAllBytes();
-                                if (bytes.length > 0) {
-                                    imageData = ImageDataFactory.create(bytes);
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                }
-            }
-
-            // 3. Fallback de arquivos em caminhos locais do projeto
-            if (imageData == null) {
-                java.nio.file.Path[] fileCandidates = new java.nio.file.Path[] {
-                        java.nio.file.Paths.get("c:/dev/secured-guard/backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
-                        java.nio.file.Paths.get("backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
-                        java.nio.file.Paths.get("src/main/resources/static/certificates/nr06/promover-logo.png"),
-                        java.nio.file.Paths.get("c:/dev/secured-guard/frontend/public/promover-logo.png"),
-                        java.nio.file.Paths.get("frontend/public/promover-logo.png"),
-                        java.nio.file.Paths.get("c:/dev/secured-guard/frontend/public/logo-sistema.png")
-                };
-
-                for (java.nio.file.Path p : fileCandidates) {
-                    if (java.nio.file.Files.exists(p)) {
-                        try {
-                            imageData = ImageDataFactory.create(java.nio.file.Files.readAllBytes(p));
-                            break;
-                        } catch (Exception ignored) {}
-                    }
-                }
-            }
-
-            if (imageData != null) {
+        byte[] bytes = loadCompanyLogoBytes(company);
+        if (bytes != null && bytes.length > 0) {
+            try {
+                ImageData imageData = ImageDataFactory.create(bytes);
                 Image img = new Image(imageData);
                 img.setMaxWidth(52f);
                 img.setMaxHeight(32f);
                 img.setAutoScale(true);
                 return img;
+            } catch (Exception e) {
+                log.warn("Não foi possível carregar logo da empresa: {}", e.getMessage());
+            }
+        }
+        return null;
+    }
+
+    private byte[] loadCompanyLogoBytes(Company company) {
+        String logoUrl = company != null ? company.getLogoUrl() : null;
+        try {
+            // 1. Tenta carregar pelo logoUrl cadastrado na empresa
+            if (logoUrl != null && !logoUrl.isBlank()) {
+                if (logoUrl.startsWith("http://") || logoUrl.startsWith("https://")) {
+                    try (java.io.InputStream is = new java.net.URL(logoUrl).openStream()) {
+                        byte[] bytes = is.readAllBytes();
+                        if (bytes.length > 0) return bytes;
+                    } catch (Exception ex) {
+                        log.debug("Falha ao carregar logo por URL remota: {}", ex.getMessage());
+                    }
+                }
+
+                String clean = logoUrl.replace("/api/uploads/companies/logos/", "")
+                        .replace("api/uploads/companies/logos/", "")
+                        .replace("/uploads/companies/logos/", "")
+                        .replace("uploads/companies/logos/", "");
+
+                java.nio.file.Path[] uploadCandidates = new java.nio.file.Path[] {
+                        java.nio.file.Paths.get(logoUrl),
+                        java.nio.file.Paths.get("backend", "uploads", "companies", "logos", clean),
+                        java.nio.file.Paths.get("uploads", "companies", "logos", clean),
+                        java.nio.file.Paths.get(uploadDir != null ? uploadDir : "uploads", "companies", "logos", clean),
+                        java.nio.file.Paths.get("c:/dev/secured-guard/backend/uploads/companies/logos", clean),
+                        java.nio.file.Paths.get("c:/dev/secured-guard/uploads/companies/logos", clean)
+                };
+
+                for (java.nio.file.Path p : uploadCandidates) {
+                    if (java.nio.file.Files.exists(p)) {
+                        try {
+                            byte[] bytes = java.nio.file.Files.readAllBytes(p);
+                            if (bytes.length > 0) return bytes;
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+
+            // 2. Busca o logo original da Promover com fundo transparente natural
+            String[] classpathResources = new String[] {
+                    "static/certificates/nr06/promover-logo.png",
+                    "static/email-marketing/promover-logomarca.png",
+                    "static/email-marketing/promover-logo.png"
+            };
+
+            for (String cpRes : classpathResources) {
+                try {
+                    org.springframework.core.io.ClassPathResource cpr = new org.springframework.core.io.ClassPathResource(cpRes);
+                    if (cpr.exists()) {
+                        try (java.io.InputStream is = cpr.getInputStream()) {
+                            byte[] bytes = is.readAllBytes();
+                            if (bytes.length > 0) return bytes;
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            // 3. Fallback de arquivos em caminhos locais do projeto
+            java.nio.file.Path[] fileCandidates = new java.nio.file.Path[] {
+                    java.nio.file.Paths.get("c:/dev/secured-guard/backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
+                    java.nio.file.Paths.get("backend/src/main/resources/static/certificates/nr06/promover-logo.png"),
+                    java.nio.file.Paths.get("src/main/resources/static/certificates/nr06/promover-logo.png"),
+                    java.nio.file.Paths.get("c:/dev/secured-guard/frontend/public/promover-logo.png"),
+                    java.nio.file.Paths.get("frontend/public/promover-logo.png"),
+                    java.nio.file.Paths.get("c:/dev/secured-guard/frontend/public/logo-sistema.png")
+            };
+
+            for (java.nio.file.Path p : fileCandidates) {
+                if (java.nio.file.Files.exists(p)) {
+                    try {
+                        byte[] bytes = java.nio.file.Files.readAllBytes(p);
+                        if (bytes.length > 0) return bytes;
+                    } catch (Exception ignored) {}
+                }
             }
         } catch (Exception e) {
             log.warn("Não foi possível carregar logo da empresa: {}", e.getMessage());
@@ -1035,7 +1495,7 @@ public class ContasAPagarReportService {
             case "company", "empresa", "companySigla" -> "Empresa";
             case "unit", "unidade" -> "Unidade";
             case "workSector", "setor", "setorTrabalho" -> "Setor";
-            case "category", "categoria", "conta" -> "Conta / Categoria";
+            case "category", "categoria", "conta" -> "Categoria";
             case "centroCusto" -> "Centro Custo";
             case "type", "tipo" -> "Tipo";
             case "amount", "valor" -> "Valor (R$)";
@@ -1066,7 +1526,7 @@ public class ContasAPagarReportService {
             case "company", "empresa", "companySigla" -> inv.getCompanySigla() != null ? inv.getCompanySigla() : "-";
             case "unit", "unidade" -> inv.getUnit() != null && inv.getUnit().getName() != null ? inv.getUnit().getName() : "-";
             case "workSector", "setor", "setorTrabalho" -> inv.getWorkSector() != null && !inv.getWorkSector().isBlank() ? inv.getWorkSector() : "-";
-            case "category", "categoria", "conta" -> getContaPlanoDeContas(inv);
+            case "category", "categoria", "conta" -> (inv.getCategory() != null && !inv.getCategory().isBlank()) ? inv.getCategory() : getContaPlanoDeContas(inv);
             case "centroCusto" -> inv.getCentroCusto() != null ? inv.getCentroCusto() : "-";
             case "type", "tipo" -> getTypeDisplayName(inv.getType());
             case "amount", "valor" -> inv.getAmount() != null ? formatCurrency(inv.getAmount()) : "R$ 0,00";

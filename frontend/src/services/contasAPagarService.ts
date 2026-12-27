@@ -571,6 +571,21 @@ export const contasAPagarService = {
     }
   },
 
+  /**
+   * Gerar Relatório Excel Personalizado de Contas a Pagar
+   */
+  async generateCustomExcelReport(request: CustomContasAPagarReportRequest): Promise<Blob> {
+    try {
+      const response = await api.post('/api/reports/contas-a-pagar/custom-excel', request, {
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error: any) {
+      console.error('Erro ao gerar relatório personalizado em Excel:', error);
+      throw error;
+    }
+  },
+
   // Excluir conta
   async deleteContaAPagar(id: string): Promise<void> {
     await api.delete(`/api/invoices/${id}`);
