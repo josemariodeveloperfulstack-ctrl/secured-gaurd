@@ -75,6 +75,8 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
         (conta.unitName && conta.unitName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (conta.workSector && conta.workSector.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (conta.categoria && conta.categoria.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (conta.categoriaPaiNome && conta.categoriaPaiNome.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (conta.categoriaPaiCodigo && conta.categoriaPaiCodigo.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (conta.observacoes && conta.observacoes.toLowerCase().includes(searchTerm.toLowerCase())) ||
         formatContaPlanoDeContas(conta).toLowerCase().includes(searchTerm.toLowerCase());
       
@@ -446,7 +448,10 @@ export const ContasAPagarTable: React.FC<ContasAPagarTableProps> = ({
                 {contasPaginadas.map((conta, index) => {
                   const nomeFornecedor = conta.employeeName || conta.fornecedor || '-';
                   const descricao = conta.descricao || '-';
-                  const categoriaLabel = conta.categoria || '-';
+                  const categoriaPlanoContas = conta.categoriaPaiNome
+                    ? `${conta.categoriaPaiCodigo ? conta.categoriaPaiCodigo + ' - ' : ''}${conta.categoriaPaiNome}`
+                    : '';
+                  const categoriaLabel = categoriaPlanoContas || conta.categoria || formatContaPlanoDeContas(conta) || conta.subcategoriaNome || '-';
                   const observacoesLabel = conta.observacoes || '-';
                   const vencido = isBefore(conta.vencimento, new Date()) && conta.status === 'ABERTA';
                   const vencendo = isVencendoEmBreve(conta.vencimento) && conta.status === 'ABERTA';

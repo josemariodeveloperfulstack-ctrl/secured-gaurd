@@ -1526,7 +1526,8 @@ public class ContasAPagarReportService {
             case "company", "empresa", "companySigla" -> inv.getCompanySigla() != null ? inv.getCompanySigla() : "-";
             case "unit", "unidade" -> inv.getUnit() != null && inv.getUnit().getName() != null ? inv.getUnit().getName() : "-";
             case "workSector", "setor", "setorTrabalho" -> inv.getWorkSector() != null && !inv.getWorkSector().isBlank() ? inv.getWorkSector() : "-";
-            case "category", "categoria", "conta" -> (inv.getCategory() != null && !inv.getCategory().isBlank()) ? inv.getCategory() : getContaPlanoDeContas(inv);
+            case "category", "categoria" -> getCategoriaPlanoDeContas(inv);
+            case "conta" -> getContaPlanoDeContas(inv);
             case "centroCusto" -> inv.getCentroCusto() != null ? inv.getCentroCusto() : "-";
             case "type", "tipo" -> getTypeDisplayName(inv.getType());
             case "amount", "valor" -> inv.getAmount() != null ? formatCurrency(inv.getAmount()) : "R$ 0,00";
@@ -1567,6 +1568,31 @@ public class ContasAPagarReportService {
             return allCompanies.get(0);
         }
         return null;
+    }
+
+    private String getCategoriaPlanoDeContas(Invoice invoice) {
+        try {
+            if (invoice.getSubcategoria() != null && invoice.getSubcategoria().getCategoriaPai() != null) {
+                String codigo = invoice.getSubcategoria().getCategoriaPai().getCodigo();
+                String nome = invoice.getSubcategoria().getCategoriaPai().getNome();
+                if (nome != null && !nome.isBlank()) {
+                    return (codigo != null && !codigo.isBlank() ? codigo + " - " : "") + nome;
+                }
+            }
+            if (invoice.getCategory() != null && !invoice.getCategory().isBlank()) {
+                return invoice.getCategory();
+            }
+            if (invoice.getSubcategoria() != null) {
+                String codigo = invoice.getSubcategoria().getCodigo();
+                String nome = invoice.getSubcategoria().getNome();
+                if (nome != null && !nome.isBlank()) {
+                    return (codigo != null && !codigo.isBlank() ? codigo + " - " : "") + nome;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Erro ao acessar categoria pai do plano de contas da fatura {}: {}", invoice.getId(), e.getMessage());
+        }
+        return "-";
     }
 
     private String getContaPlanoDeContas(Invoice invoice) {
