@@ -2,12 +2,15 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import fs from "fs";
+import http from "http";
 // import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const buildId = process.env.VITE_BUILD_ID || `${Date.now()}`;
+
+  const devProxyAgent = new http.Agent({ keepAlive: false });
 
   const versionFilePlugin = () => ({
     name: 'secured-guard-version-json',
@@ -138,28 +141,31 @@ export default defineConfig(({ mode }) => {
           },
       proxy: {
         '/api': {
-          target: 'http://localhost:8083',
+          target: 'http://127.0.0.1:8083',
           changeOrigin: true,
           secure: false,
+          agent: devProxyAgent,
           timeout: 120000,
           proxyTimeout: 120000,
         },
         '/uploads': {
-          target: 'http://localhost:8083',
+          target: 'http://127.0.0.1:8083',
           changeOrigin: true,
           secure: false,
+          agent: devProxyAgent,
         },
         '/ws': {
-          target: 'http://localhost:8083',
+          target: 'http://127.0.0.1:8083',
           changeOrigin: true,
           secure: false,
           ws: true,
         },
         // Imagens dos e-mails de marketing (classpath static no backend)
         '/email-marketing': {
-          target: 'http://localhost:8083',
+          target: 'http://127.0.0.1:8083',
           changeOrigin: true,
           secure: false,
+          agent: devProxyAgent,
         },
       },
     },

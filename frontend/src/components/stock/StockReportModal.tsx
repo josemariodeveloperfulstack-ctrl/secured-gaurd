@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -33,9 +34,11 @@ import { stockService } from '@/services/stockService';
 import { companyService } from '@/services/companyService';
 import { Company } from '@/types/company';
 import { resolveCompanyLogoUrl } from '@/utils/companyLogo';
-import { StockCategory, StockCategoryLabels, type StorageShelf } from '@/types/stock';
+import { StockCategory, StockCategoryLabels, type StockItem, type StorageShelf } from '@/types/stock';
 import {
+  buildStockReportRows,
   generateStockInventoryReport,
+  matchesStockCategory,
   type StockReportFilters,
   type StockReportSortBy,
   type StockReportType,
@@ -105,15 +108,51 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
   const [filters, setFilters] = useState<StockReportFilters>(defaultFilters);
   const [shelves, setShelves] = useState<StorageShelf[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
+  const [previewItems, setPreviewItems] = useState<StockItem[]>([]);
   const shelvesLoadedRef = React.useRef(false);
   const companiesLoadedRef = React.useRef(false);
+  const itemsLoadedRef = React.useRef(false);
 
-  const selectedCompany = useMemo(
-    () => companies.find((c) => String(c.id) === String(selectedCompanyId)) || null,
-    [companies, selectedCompanyId]
+  const selectedCompanies = useMemo(
+    () => companies.filter((c) => selectedCompanyIds.includes(String(c.id))),
+    [companies, selectedCompanyIds]
   );
-  const selectedLogoUrl = resolveCompanyLogoUrl(selectedCompany);
+  const primaryCompany = selectedCompanies[0] || null;
+  const selectedLogoUrl = resolveCompanyLogoUrl(primaryCompany);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: previewItems.length };
+    for (const cat of Object.values(StockCategory)) {
+      counts[cat] = previewItems.filter((item) => matchesStockCategory(item, cat)).length;
+    }
+    return counts;
+  }, [previewItems]);
+
+  const matchingRowCount = useMemo(() => {
+    if (previewItems.length === 0) return null;
+    const rows = buildStockReportRows(previewItems, new Map(), selectedReportType, filters);
+    return rows.filter((r) => !r.isGroupHeader).length;
+  }, [previewItems, selectedReportType, filters]);
+
+  // Carrega itens para exibir contagem por categoria e prévia de filtros
+  useEffect(() => {
+    if (!isOpen || itemsLoadedRef.current) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await stockService.getAllItems().catch(() => []);
+        if (cancelled) return;
+        setPreviewItems(list || []);
+        itemsLoadedRef.current = true;
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   // Shelves só no passo de filtros
   useEffect(() => {
@@ -146,9 +185,10 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
         const list = await companyService.getAllCompanies().catch(() => []);
         if (cancelled) return;
         const active = (list || []).filter((c) => !c.status || c.status === 'ACTIVE');
-        setCompanies(active.length ? active : list || []);
-        if (!selectedCompanyId && (list?.length || 0) > 0) {
-          setSelectedCompanyId(String(list![0].id));
+        const resolved = active.length ? active : list || [];
+        setCompanies(resolved);
+        if (selectedCompanyIds.length === 0 && resolved.length > 0) {
+          setSelectedCompanyIds([String(resolved[0].id)]);
         }
         companiesLoadedRef.current = true;
       } catch (err) {
@@ -166,9 +206,16 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
     setSelectedReportType('by_items');
     setFilters(defaultFilters);
     setExportFormat('pdf');
-    shelvesLoadedRef.current = false;
-    companiesLoadedRef.current = false;
+    if (shelves.length === 0) shelvesLoadedRef.current = false;
+    if (companies.length === 0) companiesLoadedRef.current = false;
+    itemsLoadedRef.current = false;
     onClose();
+  };
+
+  const toggleCompanySelection = (companyId: string) => {
+    setSelectedCompanyIds((prev) =>
+      prev.includes(companyId) ? prev.filter((id) => id !== companyId) : [...prev, companyId]
+    );
   };
 
   const handleNextStep = () => {
@@ -189,33 +236,66 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
   const handleExport = async () => {
     setLoading(true);
     try {
-      let company = selectedCompany;
-      if (!company) {
-        const list = await companyService.getAllCompanies().catch(() => []);
-        company = list?.[0] || null;
-        if (company) {
-          setCompanies(list || []);
-          setSelectedCompanyId(String(company.id));
+      let targetCompanies = selectedCompanies;
+      if (targetCompanies.length === 0) {
+        const list = companies.length > 0 ? companies : await companyService.getAllCompanies().catch(() => []);
+        const active = (list || []).filter((c) => !c.status || c.status === 'ACTIVE');
+        const resolved = active.length ? active : list || [];
+        if (resolved.length > 0) {
+          setCompanies(resolved);
+          setSelectedCompanyIds([String(resolved[0].id)]);
+          targetCompanies = [resolved[0]];
         }
       }
 
-      const items = await stockService.getAllItems();
-      const movementsResult = await stockService.searchMovements({}, 0, 2000);
+      const activeItems =
+        previewItems.length > 0
+          ? await stockService.getAllItems().catch(() => previewItems)
+          : await stockService.getAllItems();
+      let items = activeItems;
+      if (!filters.onlyActive) {
+        const inactiveRes = await stockService.searchItems({ active: false }, 0, 1000).catch(() => ({ content: [], totalElements: 0 }));
+        const mapById = new Map<string, StockItem>();
+        for (const it of activeItems) mapById.set(it.id, it);
+        for (const it of inactiveRes.content || []) mapById.set(it.id, it);
+        items = Array.from(mapById.values());
+      }
 
-      const result = await generateStockInventoryReport(items, movementsResult.content || [], {
-        reportType: selectedReportType,
-        filters,
-        format: exportFormat,
-        companyName: company?.name || company?.sigla || '',
-        company,
-      });
+      const movementsResult = await stockService
+        .searchMovements({}, 0, 2000)
+        .catch(() => ({ content: [], totalElements: 0 }));
+
+      const companiesToRun: (Company | null)[] = targetCompanies.length > 0 ? targetCompanies : [null];
+      let lastRowCount = 0;
+
+      for (let i = 0; i < companiesToRun.length; i++) {
+        const comp = companiesToRun[i];
+        const suffix = companiesToRun.length > 1 ? (comp?.sigla || comp?.name || String(i + 1)) : (comp?.sigla || undefined);
+        const result = await generateStockInventoryReport(items, movementsResult.content || [], {
+          reportType: selectedReportType,
+          filters,
+          format: exportFormat,
+          companyName: comp?.name || comp?.sigla || '',
+          filenameSuffix: suffix,
+          company: comp,
+        });
+        lastRowCount = result.rowCount;
+        if (i < companiesToRun.length - 1) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      }
+
+      const companyNamesLabel = targetCompanies
+        .map((c) => c.sigla || c.name)
+        .filter(Boolean)
+        .join(', ');
 
       toast({
-        title: 'Relatório gerado!',
+        title: lastRowCount > 0 ? 'Relatório gerado!' : 'Relatório gerado (sem itens no filtro)',
         description:
-          exportFormat === 'pdf'
-            ? `${result.rowCount} item(ns) em PDF A4 (layout oficial${company?.name ? ` · ${company.name}` : ''}).`
-            : `${result.rowCount} item(ns) exportado(s) com sucesso.`,
+          lastRowCount > 0
+            ? `${companiesToRun.length} arquivo(s) em ${exportFormat.toUpperCase()} com ${lastRowCount} item(ns)${companyNamesLabel ? ` · ${companyNamesLabel}` : ''}.`
+            : `Nenhum item encontrado na categoria/filtros selecionados (${companyNamesLabel || 'Geral'}). O arquivo foi gerado mesmo assim.`,
       });
       handleClose();
     } catch (error) {
@@ -397,10 +477,13 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
                         <SelectValue placeholder="Todas" />
                       </SelectTrigger>
                       <SelectContent className="bg-seguranca-graphite border-gray-700">
-                        <SelectItem value="all">Todas as categorias</SelectItem>
+                        <SelectItem value="all">
+                          Todas as categorias{previewItems.length > 0 ? ` (${categoryCounts.all})` : ''}
+                        </SelectItem>
                         {Object.values(StockCategory).map((cat) => (
                           <SelectItem key={cat} value={cat}>
                             {StockCategoryLabels[cat]}
+                            {previewItems.length > 0 ? ` (${categoryCounts[cat] ?? 0})` : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -524,64 +607,87 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
 
           {currentStep === 'export' && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-              {/* Empresa → logo no cabeçalho */}
+              {/* Empresa(s) → seleção única ou múltipla */}
               <div className="bg-seguranca-black rounded-xl border border-gray-700 p-5 space-y-4">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Building2 className="w-5 h-5 text-seguranca-yellow" />
-                      Empresa do relatório
+                      Empresa(s) do relatório
                     </h3>
                     <p className="text-xs text-gray-400 mt-1">
-                      O logo da empresa selecionada aparece no bloco preto do cabeçalho do PDF.
+                      Selecione uma ou mais empresas. Será gerado um relatório por empresa selecionada com o logo oficial no cabeçalho.
                     </p>
                   </div>
-                  <div className="w-28 h-16 rounded-lg bg-[#111827] border border-gray-600 flex items-center justify-center overflow-hidden shrink-0">
-                    {selectedLogoUrl ? (
-                      <img
-                        src={selectedLogoUrl}
-                        alt={selectedCompany?.name || 'Logo'}
-                        className="max-w-full max-h-full object-contain p-1.5"
-                      />
-                    ) : (
-                      <span className="text-[10px] text-seguranca-yellow font-bold uppercase text-center px-1 leading-tight">
-                        {selectedCompany?.sigla || selectedCompany?.name || 'Sem logo'}
-                      </span>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedCompanyIds(companies.map((c) => String(c.id)))}
+                      className="h-7 text-xs border-gray-600 text-gray-300 hover:bg-gray-800"
+                    >
+                      Selecionar todas
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedCompanyIds([])}
+                      className="h-7 text-xs border-gray-600 text-gray-300 hover:bg-gray-800"
+                    >
+                      Limpar
+                    </Button>
+                    <div className="w-24 h-14 rounded-lg bg-[#111827] border border-gray-600 flex items-center justify-center overflow-hidden shrink-0">
+                      {selectedLogoUrl ? (
+                        <img
+                          src={selectedLogoUrl}
+                          alt={primaryCompany?.name || 'Logo'}
+                          className="max-w-full max-h-full object-contain p-1.5"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-seguranca-yellow font-bold uppercase text-center px-1 leading-tight">
+                          {primaryCompany?.sigla || primaryCompany?.name || 'Sem logo'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label className="text-seguranca-lightgray text-sm">Selecionar empresa</Label>
-                  <Select
-                    value={selectedCompanyId || 'none'}
-                    onValueChange={(value) => setSelectedCompanyId(value === 'none' ? '' : value)}
-                  >
-                    <SelectTrigger className="bg-seguranca-graphite border-gray-600 text-white h-11">
-                      <SelectValue placeholder="Selecione a empresa" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-seguranca-graphite border-gray-600 max-h-64">
-                      {companies.length === 0 && (
-                        <SelectItem value="none" className="text-gray-400">
-                          Nenhuma empresa cadastrada
-                        </SelectItem>
-                      )}
-                      {companies.map((c) => (
-                        <SelectItem
-                          key={String(c.id)}
-                          value={String(c.id)}
-                          className="text-seguranca-lightgray hover:bg-seguranca-black"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {companies.length === 0 ? (
+                    <p className="text-xs text-gray-400">Nenhuma empresa cadastrada</p>
+                  ) : (
+                    companies.map((c) => {
+                      const idStr = String(c.id);
+                      const checked = selectedCompanyIds.includes(idStr);
+                      return (
+                        <div
+                          key={idStr}
+                          onClick={() => toggleCompanySelection(idStr)}
+                          className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
+                            checked
+                              ? 'border-seguranca-red bg-seguranca-red/10 text-white'
+                              : 'border-gray-700 bg-seguranca-graphite/60 text-gray-300 hover:border-gray-500'
+                          }`}
                         >
-                          {c.sigla ? `${c.sigla} — ${c.name}` : c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {selectedCompany && (
-                    <p className="text-[11px] text-gray-500">
-                      {[selectedCompany.cnpj ? `CNPJ ${selectedCompany.cnpj}` : null, selectedCompany.city]
-                        .filter(Boolean)
-                        .join(' · ') || 'Dados da empresa serão usados no rodapé do PDF.'}
-                    </p>
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={() => toggleCompanySelection(idStr)}
+                            className="border-gray-500 data-[state=checked]:bg-seguranca-red data-[state=checked]:border-seguranca-red"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold truncate">
+                              {c.sigla ? `${c.sigla} — ${c.name}` : c.name}
+                            </p>
+                            {(c.cnpj || c.city) && (
+                              <p className="text-[11px] text-gray-400 truncate">
+                                {[c.cnpj ? `CNPJ ${c.cnpj}` : null, c.city].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -642,11 +748,28 @@ const StockReportModal: React.FC<StockReportModalProps> = ({ isOpen, onClose }) 
                   </h3>
                   <div className="space-y-3">
                     <div className="flex justify-between items-center gap-2">
-                      <span className="text-gray-400 text-sm">Empresa</span>
+                      <span className="text-gray-400 text-sm">Empresa(s)</span>
                       <span className="text-white text-sm font-medium truncate max-w-[180px]">
-                        {selectedCompany?.sigla || selectedCompany?.name || '—'}
+                        {selectedCompanies.length > 0
+                          ? selectedCompanies.map((c) => c.sigla || c.name).join(', ')
+                          : 'Padrão'}
                       </span>
                     </div>
+                    {matchingRowCount !== null && (
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-gray-400 text-sm">Itens no filtro</span>
+                        <Badge
+                          variant="outline"
+                          className={
+                            matchingRowCount > 0
+                              ? 'text-emerald-400 border-emerald-500/40'
+                              : 'text-amber-400 border-amber-500/40'
+                          }
+                        >
+                          {matchingRowCount} item(ns)
+                        </Badge>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-gray-400 text-sm">Tipo</span>
                       <Badge variant="outline" className="text-seguranca-red border-seguranca-red/30">

@@ -176,6 +176,16 @@ export const StockInventoryReportPrintable: React.FC<StockInventoryReportPrintab
           </tr>
         </thead>
         <tbody>
+          {rows.length === 0 && (
+            <tr>
+              <td
+                colSpan={isPhysical ? 4 : 3}
+                className="border border-gray-300 px-3 py-6 text-center text-gray-500 italic text-[10px]"
+              >
+                Nenhum item encontrado com os filtros selecionados.
+              </td>
+            </tr>
+          )}
           {rows.map((row, idx) => {
             if (row.isGroupHeader) {
               return (
@@ -324,7 +334,10 @@ export async function generateStockInventoryPremiumPDF(
     await waitForContainerImages(container);
     await sleep(600);
 
-    const filename = `relatorio-estoque-${options.reportType}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const safeSuffix = options.filenameSuffix
+      ? `-${options.filenameSuffix.replace(/[^a-zA-Z0-9_-]+/g, '')}`
+      : '';
+    const filename = `relatorio-estoque-${options.reportType}${safeSuffix}-${new Date().toISOString().slice(0, 10)}.pdf`;
 
     await reportLayoutService.generatePremiumPDF(container, {
       title,

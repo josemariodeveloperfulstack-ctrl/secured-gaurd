@@ -49,8 +49,28 @@ export interface StockReportGenerateOptions {
   filters: StockReportFilters;
   format: StockReportExportFormat;
   companyName?: string;
+  /** Sufixo opcional no nome do arquivo (ex.: sigla da empresa). */
+  filenameSuffix?: string;
   /** Empresa completa — define logo no cabeçalho do PDF. */
   company?: import('@/types/company').Company | null;
+}
+
+function normalizeCategoryToken(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+export function matchesStockCategory(item: StockItem, selectedCategory?: StockCategory | 'all'): boolean {
+  if (!selectedCategory || selectedCategory === 'all') return true;
+  const itemCat = normalizeCategoryToken(item.category);
+  const targetCat = normalizeCategoryToken(selectedCategory);
+  if (itemCat === targetCat) return true;
+  const targetLabel = normalizeCategoryToken(StockCategoryLabels[selectedCategory]);
+  if (targetLabel && itemCat === targetLabel) return true;
+  return false;
 }
 
 function categoryLabel(category: unknown): string {
@@ -142,7 +162,7 @@ function itemPassesFilters(item: StockItem, filters: StockReportFilters): boolea
   if (filters.onlyLowStock && !item.isLowStock && qty > (item.minimumQuantity ?? 0)) {
     return false;
   }
-  if (filters.category && filters.category !== 'all' && item.category !== filters.category) return false;
+  if (!matchesStockCategory(item, filters.category)) return false;
   if (filters.shelfId) {
     const onShelf = (item.locations || []).some((l) => l.shelfId === filters.shelfId);
     if (!onShelf) return false;
@@ -367,10 +387,14 @@ function generateExcel(rows: StockReportRow[], options: StockReportGenerateOptio
   });
 
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(sheetData);
+  const ws = XLSX.utils.json_to_sheet(
+    sheetData.length > 0
+      ? sheetData
+      : [{ Mensagem: 'Nenhum item encontrado com os filtros selecionados.' }]
+  );
 
-  const colWidths = Object.keys(sheetData[0] || { Código: '' }).map((key) => ({
-    wch: Math.max(12, key.length + 2),
+  const colWidths = Object.keys(sheetData[0] || { Mensagem: '' }).map((key) => ({
+    wch: Math.max(14, key.length + 2),
   }));
   ws['!cols'] = colWidths;
 
@@ -379,6 +403,13 @@ function generateExcel(rows: StockReportRow[], options: StockReportGenerateOptio
   const summary = [
     { Campo: 'Tipo', Valor: reportTypeTitle(options.reportType) },
     { Campo: 'Empresa', Valor: options.companyName || '—' },
+    {
+      Campo: 'Categoria',
+      Valor:
+        options.filters.category && options.filters.category !== 'all'
+          ? StockCategoryLabels[options.filters.category]
+          : 'Todas',
+    },
     { Campo: 'Ordenação', Valor: sortByLabel(options.filters.sortBy) },
     { Campo: 'Itens', Valor: dataRows.length },
     { Campo: 'Quantidade total', Valor: dataRows.reduce((s, r) => s + r.quantity, 0) },
@@ -387,12 +418,15 @@ function generateExcel(rows: StockReportRow[], options: StockReportGenerateOptio
   const wsSummary = XLSX.utils.json_to_sheet(summary);
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumo');
 
+  const safeSuffix = options.filenameSuffix
+    ? `-${options.filenameSuffix.replace(/[^a-zA-Z0-9_-]+/g, '')}`
+    : '';
   const array = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   downloadBlob(
     new Blob([array], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
-    `relatorio-estoque-${options.reportType}-${new Date().toISOString().slice(0, 10)}.xlsx`
+    `relatorio-estoque-${options.reportType}${safeSuffix}-${new Date().toISOString().slice(0, 10)}.xlsx`
   );
 }
 
@@ -404,10 +438,6 @@ export async function generateStockInventoryReport(
   const lastMovementByItem = buildLastMovementMap(movements);
   const rows = buildStockReportRows(items, lastMovementByItem, options.reportType, options.filters);
   const dataCount = rows.filter((r) => !r.isGroupHeader).length;
-
-  if (dataCount === 0) {
-    throw new Error('Nenhum item encontrado com os filtros selecionados.');
-  }
 
   if (options.format === 'excel') {
     generateExcel(rows, options);
