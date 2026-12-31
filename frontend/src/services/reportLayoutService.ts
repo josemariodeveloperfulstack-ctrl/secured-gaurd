@@ -12,6 +12,8 @@ export interface ReportConfig {
   company?: Company;
   /** Quando true, o elemento já usa StandardReportTemplate. O fundo oficial é aplicado por página no PDF. */
   elementHasFullLayout?: boolean;
+  /** Quando true, usa o novo layout executivo limpo (sem imagem de onda antiga e com rodapé executivo alinhado à esquerda). */
+  executiveLayout?: boolean;
   /** Orientação do relatório. Default: 'portrait' (Retrato). */
   orientation?: 'portrait' | 'landscape';
   /** Função para checar se o usuário cancelou o processamento */
@@ -187,14 +189,15 @@ class ReportLayoutService {
         isLandscape = thCount > 4;
       }
 
+      const isExecutive = Boolean(config.executiveLayout);
       const pageWidth = isLandscape ? 297 : 210;
       const pageHeight = isLandscape ? 210 : 297;
       // Conteúdo acima da linha; abaixo dela: nome da empresa + dados + paginação
-      const marginTop = isLandscape ? 26 : 36;
+      const marginTop = isExecutive ? 10 : (isLandscape ? 26 : 36);
       // Reserva espaço da linha gradient (~19 mm) + bloco do rodapé
-      const marginBottom = isLandscape ? 36 : 42;
-      const marginLeft = isLandscape ? 14 : 14;
-      const marginRight = isLandscape ? 14 : 14;
+      const marginBottom = isExecutive ? 22 : (isLandscape ? 36 : 42);
+      const marginLeft = isExecutive ? 10 : 14;
+      const marginRight = isExecutive ? 10 : 14;
       const contentWidthMm = pageWidth - marginLeft - marginRight;
       const contentHeightMm = pageHeight - marginTop - marginBottom;
 
@@ -317,11 +320,11 @@ class ReportLayoutService {
         tempContainer.remove();
       }
 
-      const templateDataUrl = await loadImageAsDataURL(templateSrc);
+      const templateDataUrl = isExecutive ? null : await loadImageAsDataURL(templateSrc);
 
       let logoAsset: { dataUrl: string; width: number; height: number; format: 'PNG' | 'JPEG' } | null =
         null;
-      const logoUrl = resolveCompanyLogoUrl(config.company);
+      const logoUrl = isExecutive ? null : resolveCompanyLogoUrl(config.company);
       if (logoUrl) {
         try {
           logoAsset = await loadImageNaturalSize(logoUrl);
@@ -347,44 +350,46 @@ class ReportLayoutService {
           pdf.addPage();
         }
 
-        pdf.addImage(
-          templateDataUrl,
-          templateFormat,
-          0,
-          0,
-          pageWidth,
-          pageHeight,
-          'PAGE_TEMPLATE',
-          'FAST'
-        );
-
-        if (logoAsset) {
-          const fitted = fitContain(
-            logoBox.x,
-            logoBox.y,
-            logoBox.w,
-            logoBox.h,
-            logoAsset.width,
-            logoAsset.height
-          );
+        if (!isExecutive && templateDataUrl) {
           pdf.addImage(
-            logoAsset.dataUrl,
-            logoAsset.format,
-            fitted.x,
-            fitted.y,
-            fitted.w,
-            fitted.h,
-            `LOGO_${pageIndex}`,
+            templateDataUrl,
+            templateFormat,
+            0,
+            0,
+            pageWidth,
+            pageHeight,
+            'PAGE_TEMPLATE',
             'FAST'
           );
-        } else {
-          pdf.setFont('helvetica', 'bold');
-          pdf.setFontSize(isLandscape ? 8 : 9);
-          pdf.setTextColor(251, 191, 36);
-          const label = companyLabel.length > 18 ? `${companyLabel.slice(0, 16)}…` : companyLabel;
-          pdf.text(label.toUpperCase(), logoBox.x + logoBox.w / 2, logoBox.y + logoBox.h / 2 + 1.5, {
-            align: 'center',
-          });
+
+          if (logoAsset) {
+            const fitted = fitContain(
+              logoBox.x,
+              logoBox.y,
+              logoBox.w,
+              logoBox.h,
+              logoAsset.width,
+              logoAsset.height
+            );
+            pdf.addImage(
+              logoAsset.dataUrl,
+              logoAsset.format,
+              fitted.x,
+              fitted.y,
+              fitted.w,
+              fitted.h,
+              `LOGO_${pageIndex}`,
+              'FAST'
+            );
+          } else {
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(isLandscape ? 8 : 9);
+            pdf.setTextColor(251, 191, 36);
+            const label = companyLabel.length > 18 ? `${companyLabel.slice(0, 16)}…` : companyLabel;
+            pdf.text(label.toUpperCase(), logoBox.x + logoBox.w / 2, logoBox.y + logoBox.h / 2 + 1.5, {
+              align: 'center',
+            });
+          }
         }
 
         const sourceY = breakStarts[pageIndex];
@@ -427,37 +432,67 @@ class ReportLayoutService {
           'FAST'
         );
 
-        // Rodapé oficial no FUNDO (abaixo da linha gradient do template).
-        // Template retrato: faixa colorida ~18–20 mm do fundo (medido no PNG).
-        const lineHeight = isLandscape ? 2.7 : 2.9;
         const pageLabel = `Página ${pageIndex + 1} de ${totalPages}`;
-        const gradientLineFromBottom = isLandscape ? 14 : 19.5;
-        // Margin-top abaixo da linha → nome da empresa não encosta na faixa.
-        const marginTopBelowLine = isLandscape ? 4.5 : 5.5;
-        let y = pageHeight - gradientLineFromBottom + marginTopBelowLine;
+        if (isExecutive) {
+          const lineY = pageHeight - 17;
+          pdf.setDrawColor(203, 213, 225);
+          pdf.setLineWidth(0.3);
+          pdf.line(marginLeft, lineY, pageWidth - marginRight, lineY);
 
-        pdf.setTextColor(30, 30, 30);
-        if (footerLines.length > 0) {
-          for (let i = 0; i < footerLines.length; i++) {
-            if (y > pageHeight - 4) break;
-            if (i === 0) {
-              pdf.setFont('helvetica', 'bold');
-              pdf.setFontSize(isLandscape ? 7 : 7.5);
-            } else {
-              pdf.setFont('helvetica', 'normal');
-              pdf.setFontSize(isLandscape ? 6 : 6.3);
+          let y = lineY + 4;
+          if (footerLines.length > 0) {
+            for (let i = 0; i < footerLines.length; i++) {
+              if (y > pageHeight - 2.5) break;
+              if (i === 0) {
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(7.5);
+                pdf.setTextColor(30, 41, 59);
+              } else {
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(6.5);
+                pdf.setTextColor(71, 85, 105);
+              }
+              pdf.text(footerLines[i], marginLeft, y, { align: 'left' });
+              y += 3.1;
             }
-            pdf.text(footerLines[i], pageWidth / 2, y, { align: 'center' });
-            y += lineHeight;
           }
-        }
 
-        // Paginação centralizada (não à direita)
-        pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(isLandscape ? 6.5 : 7);
-        pdf.setTextColor(55, 55, 55);
-        const pageY = Math.min(y + 1.5, pageHeight - 2.2);
-        pdf.text(pageLabel, pageWidth / 2, pageY, { align: 'center' });
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(6.8);
+          pdf.setTextColor(100, 116, 139);
+          pdf.text(pageLabel, pageWidth - marginRight, lineY + 4, { align: 'right' });
+        } else {
+          // Rodapé oficial no FUNDO (abaixo da linha gradient do template).
+          // Template retrato: faixa colorida ~18–20 mm do fundo (medido no PNG).
+          const lineHeight = isLandscape ? 2.7 : 2.9;
+          const gradientLineFromBottom = isLandscape ? 14 : 19.5;
+          // Margin-top abaixo da linha → nome da empresa não encosta na faixa.
+          const marginTopBelowLine = isLandscape ? 4.5 : 5.5;
+          let y = pageHeight - gradientLineFromBottom + marginTopBelowLine;
+
+          pdf.setTextColor(30, 30, 30);
+          if (footerLines.length > 0) {
+            for (let i = 0; i < footerLines.length; i++) {
+              if (y > pageHeight - 4) break;
+              if (i === 0) {
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(isLandscape ? 7 : 7.5);
+              } else {
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(isLandscape ? 6 : 6.3);
+              }
+              pdf.text(footerLines[i], pageWidth / 2, y, { align: 'center' });
+              y += lineHeight;
+            }
+          }
+
+          // Paginação centralizada (não à direita)
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(isLandscape ? 6.5 : 7);
+          pdf.setTextColor(55, 55, 55);
+          const pageY = Math.min(y + 1.5, pageHeight - 2.2);
+          pdf.text(pageLabel, pageWidth / 2, pageY, { align: 'center' });
+        }
 
         await new Promise((resolve) => setTimeout(resolve, 5));
       }

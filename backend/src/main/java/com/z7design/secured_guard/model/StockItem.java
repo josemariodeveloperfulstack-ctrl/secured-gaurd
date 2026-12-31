@@ -9,7 +9,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -31,6 +34,12 @@ public class StockItem {
     @Enumerated(EnumType.STRING)
     @Column(name = "category", nullable = false)
     private StockCategory category;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "stock_item_additional_categories", joinColumns = @JoinColumn(name = "stock_item_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 50, nullable = false)
+    private Set<StockCategory> additionalCategories = new LinkedHashSet<>();
 
     @Column(name = "size_variation")
     private String sizeVariation; // P, M, G, GG, EXG ou 36, 37, 38...
@@ -93,11 +102,59 @@ public class StockItem {
                currentQuantity <= minimumQuantity;
     }
 
-    // Método para gerar código QR único
+    // Método para gerar código QR único e sincronizar categorias automáticas (Calçados / EPI)
     @PrePersist
-    public void generateQrCode() {
+    public void onPrePersist() {
         if (qrCode == null) {
             qrCode = "STOCK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        }
+        syncAutoCategories();
+    }
+
+    @PreUpdate
+    public void onPreUpdate() {
+        syncAutoCategories();
+    }
+
+    /**
+     * Sincroniza automaticamente categorias adicionais com base nas regras NR-6 (EPI) e Calçados,
+     * mantendo a categoria principal sem duplicação.
+     */
+    public void syncAutoCategories() {
+        if (additionalCategories == null) {
+            additionalCategories = new LinkedHashSet<>();
+        }
+        String nameUpper = name != null ? name.toUpperCase(Locale.ROOT) : "";
+
+        boolean isFootwear = nameUpper.contains("SAPATO") || nameUpper.contains("BOTA") || nameUpper.contains("BOTINA")
+                || nameUpper.contains("COTURNO") || nameUpper.contains("TENIS") || nameUpper.contains("TÊNIS")
+                || nameUpper.contains("CALCAD") || nameUpper.contains("CALÇAD") || nameUpper.contains("SANDALIA")
+                || nameUpper.contains("SANDÁLIA") || nameUpper.contains("CHINELO") || nameUpper.contains("MOCASSIM")
+                || nameUpper.contains("SCARPIN") || nameUpper.contains("GALOCHA");
+
+        boolean isEpiByName = isFootwear
+                || nameUpper.contains("COLETE BALIST") || nameUpper.contains("COLETE BALÍST")
+                || nameUpper.contains("CAPA DE CHUVA") || nameUpper.contains("OCULOS") || nameUpper.contains("ÓCULOS")
+                || nameUpper.contains("PROTETOR AURICULAR") || nameUpper.contains("ABAFADOR")
+                || nameUpper.contains("CAPACETE") || nameUpper.contains("LUVA")
+                || nameUpper.contains("MASCARA") || nameUpper.contains("MÁSCARA")
+                || nameUpper.contains("RESPIRADOR") || nameUpper.contains("CINTO DE SEGURAN")
+                || nameUpper.contains("TALABARTE") || nameUpper.contains("PERNEIRA")
+                || nameUpper.contains("AVENTAL") || nameUpper.contains("PROTETOR FACIAL")
+                || nameUpper.contains("PROTETOR SOLAR");
+
+        boolean isEpi = Boolean.TRUE.equals(requiresCa)
+                || (caNumber != null && !caNumber.isBlank())
+                || isEpiByName;
+
+        if (isFootwear && category != StockCategory.CALCADOS) {
+            additionalCategories.add(StockCategory.CALCADOS);
+        }
+        if (isEpi && category != StockCategory.EPI) {
+            additionalCategories.add(StockCategory.EPI);
+        }
+        if (category != null) {
+            additionalCategories.remove(category);
         }
     }
 

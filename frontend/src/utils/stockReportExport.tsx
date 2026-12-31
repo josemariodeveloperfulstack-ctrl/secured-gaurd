@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Company } from '@/types/company';
 import { reportLayoutService } from '@/services/reportLayoutService';
-import { StandardReportTemplate } from '@/components/reporting/StandardReportTemplate';
+import { ExecutiveStockReportLayout } from '@/utils/stockInventoryReportExport';
 import StockReportPrintable, {
   PrintableStockReport,
   PrintableStockStats
@@ -73,17 +73,23 @@ export async function generateStockReportPDF(params: StockReportExportParams): P
   try {
     flushSync(() => {
       root.render(
-        <StandardReportTemplate title={reportTitle} company={company} orientation="portrait">
+        <ExecutiveStockReportLayout
+          title={reportTitle}
+          subtitle="ALMOXARIFADO"
+          badgeText="ESTOQUE"
+          highlightText={periodLabel}
+          company={company}
+        >
           <StockReportPrintable
             reports={reports}
             stats={stats}
             periodLabel={periodLabel}
           />
-        </StandardReportTemplate>
+        </ExecutiveStockReportLayout>
       );
     });
 
-    await sleep(600);
+    await sleep(400);
 
     const normalizedTitle = reportTitle.trim().replace(/\s+/g, '_').toLowerCase();
     const effectiveFilename =
@@ -94,7 +100,8 @@ export async function generateStockReportPDF(params: StockReportExportParams): P
       filename: effectiveFilename,
       company,
       elementHasFullLayout: true,
-      orientation: 'portrait'
+      executiveLayout: true,
+      orientation: 'portrait',
     });
   } finally {
     try {

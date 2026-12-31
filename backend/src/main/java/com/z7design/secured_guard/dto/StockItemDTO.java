@@ -6,6 +6,8 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Data
@@ -14,6 +16,7 @@ public class StockItemDTO {
     private String code;
     private String name;
     private StockCategory category;
+    private Set<StockCategory> additionalCategories = new LinkedHashSet<>();
     private String sizeVariation;
     private String description;
     private Integer currentQuantity;
@@ -43,6 +46,9 @@ public class StockItemDTO {
         dto.setCode(entity.getCode());
         dto.setName(entity.getName());
         dto.setCategory(entity.getCategory());
+        dto.setAdditionalCategories(entity.getAdditionalCategories() != null
+                ? new LinkedHashSet<>(entity.getAdditionalCategories())
+                : new LinkedHashSet<>());
         dto.setSizeVariation(entity.getSizeVariation());
         dto.setDescription(entity.getDescription());
         dto.setCurrentQuantity(entity.getCurrentQuantity());
@@ -79,6 +85,9 @@ public class StockItemDTO {
         entity.setCode(dto.getCode());
         entity.setName(dto.getName());
         entity.setCategory(dto.getCategory());
+        entity.setAdditionalCategories(dto.getAdditionalCategories() != null
+                ? new LinkedHashSet<>(dto.getAdditionalCategories())
+                : new LinkedHashSet<>());
         entity.setSizeVariation(dto.getSizeVariation());
         entity.setDescription(dto.getDescription());
         entity.setCurrentQuantity(dto.getCurrentQuantity() != null ? dto.getCurrentQuantity() : 0);

@@ -37,7 +37,10 @@ import {
   Package,
   RefreshCw,
   Trash2,
-  SquareMousePointer
+  SquareMousePointer,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { StockItem, StockCategory, StockCategoryLabels } from '@/types/stock';
 import { stockService } from '@/services/stockService';
@@ -61,6 +64,8 @@ const StockItemsTable: React.FC<StockItemsTableProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [lowStockFilter, setLowStockFilter] = useState<string>('all');
+  const [sortField, setSortField] = useState<'code' | 'name' | 'category' | 'currentQuantity' | 'status' | 'unitCost'>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -104,15 +109,45 @@ const StockItemsTable: React.FC<StockItemsTableProps> = ({
     setSelectedIds([]);
   };
 
+  const handleSort = (field: 'code' | 'name' | 'category' | 'currentQuantity' | 'status' | 'unitCost') => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const renderSortIcon = (field: 'code' | 'name' | 'category' | 'currentQuantity' | 'status' | 'unitCost') => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />;
+    }
+    return sortDirection === 'asc' ? (
+      <ArrowUp className="h-3.5 w-3.5 text-seguranca-yellow" />
+    ) : (
+      <ArrowDown className="h-3.5 w-3.5 text-seguranca-yellow" />
+    );
+  };
+
+  const getStatusSortRank = (item: StockItem): number => {
+    if ((item.currentQuantity ?? 0) <= 0) return 0; // Sem Estoque
+    if (item.isLowStock) return 1; // Estoque Baixo
+    return 2; // Normal
+  };
+
   const filteredItems = useMemo(() => {
-    return (Array.isArray(items) ? items : []).filter((item) => {
+    const filtered = (Array.isArray(items) ? items : []).filter((item) => {
       const matchesSearch =
         !searchTerm ||
         item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.fullName.toLowerCase().includes(searchTerm.toLowerCase());
 
-      const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter;
+      const matchesCategory =
+        categoryFilter === 'all' ||
+        item.category === categoryFilter ||
+        (Array.isArray(item.additionalCategories) &&
+          item.additionalCategories.includes(categoryFilter as StockCategory));
       const matchesLowStock =
         lowStockFilter === 'all' ||
         (lowStockFilter === 'true' && item.isLowStock) ||
@@ -121,7 +156,35 @@ const StockItemsTable: React.FC<StockItemsTableProps> = ({
 
       return matchesSearch && matchesCategory && matchesLowStock;
     });
-  }, [items, searchTerm, categoryFilter, lowStockFilter]);
+
+    const dir = sortDirection === 'asc' ? 1 : -1;
+    const cmpText = (a: string, b: string) =>
+      a.localeCompare(b, 'pt-BR', { sensitivity: 'base', numeric: true });
+
+    return [...filtered].sort((a, b) => {
+      switch (sortField) {
+        case 'code':
+          return cmpText(a.code || '', b.code || '') * dir;
+        case 'name':
+          return cmpText(a.name || '', b.name || '') * dir;
+        case 'category':
+          return (
+            cmpText(
+              StockCategoryLabels[a.category] || String(a.category || ''),
+              StockCategoryLabels[b.category] || String(b.category || '')
+            ) * dir
+          );
+        case 'currentQuantity':
+          return ((a.currentQuantity ?? 0) - (b.currentQuantity ?? 0)) * dir;
+        case 'status':
+          return (getStatusSortRank(a) - getStatusSortRank(b)) * dir;
+        case 'unitCost':
+          return ((Number(a.unitCost) || 0) - (Number(b.unitCost) || 0)) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [items, searchTerm, categoryFilter, lowStockFilter, sortField, sortDirection]);
 
   const filteredIds = useMemo(() => filteredItems.map((i) => i.id), [filteredItems]);
 
@@ -362,12 +425,60 @@ const StockItemsTable: React.FC<StockItemsTableProps> = ({
                       onCheckedChange={(v) => setHeaderSelectAll(v)}
                     />
                   </TableHead>
-                  <TableHead className="text-seguranca-lightgray">Código</TableHead>
-                  <TableHead className="text-seguranca-lightgray">Item</TableHead>
-                  <TableHead className="text-seguranca-lightgray">Categoria</TableHead>
-                  <TableHead className="text-seguranca-lightgray">Estoque</TableHead>
-                  <TableHead className="text-seguranca-lightgray">Status</TableHead>
-                  <TableHead className="text-seguranca-lightgray">Valor Unit.</TableHead>
+                  <TableHead
+                    onClick={() => handleSort('code')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Código
+                      {renderSortIcon('code')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    onClick={() => handleSort('name')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Item
+                      {renderSortIcon('name')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    onClick={() => handleSort('category')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Categoria
+                      {renderSortIcon('category')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    onClick={() => handleSort('currentQuantity')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center justify-center gap-1.5">
+                      Estoque
+                      {renderSortIcon('currentQuantity')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    onClick={() => handleSort('status')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Status
+                      {renderSortIcon('status')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    onClick={() => handleSort('unitCost')}
+                    className="text-seguranca-lightgray cursor-pointer select-none hover:text-white transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Valor Unit.
+                      {renderSortIcon('unitCost')}
+                    </div>
+                  </TableHead>
                   <TableHead className="text-seguranca-lightgray">Ações</TableHead>
                 </TableRow>
               </TableHeader>
@@ -395,9 +506,23 @@ const StockItemsTable: React.FC<StockItemsTableProps> = ({
                     </TableCell>
                     
                     <TableCell>
-                      <Badge variant="outline" className="border-gray-600 text-gray-300">
-                        {StockCategoryLabels[item.category]}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="outline" className="border-gray-600 text-gray-300">
+                          {StockCategoryLabels[item.category]}
+                        </Badge>
+                        {Array.isArray(item.additionalCategories) &&
+                          item.additionalCategories
+                            .filter((cat) => cat !== item.category)
+                            .map((cat) => (
+                              <Badge
+                                key={cat}
+                                variant="outline"
+                                className="border-seguranca-yellow/40 text-seguranca-yellow text-[10px]"
+                              >
+                                {StockCategoryLabels[cat] || cat}
+                              </Badge>
+                            ))}
+                      </div>
                     </TableCell>
                     
                     <TableCell>

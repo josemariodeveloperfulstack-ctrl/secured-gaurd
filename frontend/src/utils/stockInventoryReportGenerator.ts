@@ -65,11 +65,18 @@ function normalizeCategoryToken(value: unknown): string {
 
 export function matchesStockCategory(item: StockItem, selectedCategory?: StockCategory | 'all'): boolean {
   if (!selectedCategory || selectedCategory === 'all') return true;
-  const itemCat = normalizeCategoryToken(item.category);
   const targetCat = normalizeCategoryToken(selectedCategory);
-  if (itemCat === targetCat) return true;
   const targetLabel = normalizeCategoryToken(StockCategoryLabels[selectedCategory]);
-  if (targetLabel && itemCat === targetLabel) return true;
+
+  const matchesToken = (val: unknown) => {
+    const token = normalizeCategoryToken(val);
+    return token === targetCat || (Boolean(targetLabel) && token === targetLabel);
+  };
+
+  if (matchesToken(item.category)) return true;
+  if (Array.isArray(item.additionalCategories) && item.additionalCategories.some(matchesToken)) {
+    return true;
+  }
   return false;
 }
 
@@ -193,12 +200,21 @@ function toRow(item: StockItem, lastMovementAt?: string): StockReportRow {
     }
   }
 
+  const allCategoryLabels = [
+    categoryLabel(item.category),
+    ...(Array.isArray(item.additionalCategories)
+      ? item.additionalCategories
+          .filter((c) => c !== item.category)
+          .map((c) => categoryLabel(c))
+      : []),
+  ].filter((v, idx, arr) => v && v !== '—' && arr.indexOf(v) === idx);
+
   return {
     id: item.id,
     code: item.code || '—',
     itemName: rawName || '—',
     subItem,
-    category: categoryLabel(item.category),
+    category: allCategoryLabels.length > 0 ? allCategoryLabels.join(' · ') : '—',
     location: formatLocation(item.locations),
     quantity: qty,
     minimum: item.minimumQuantity ?? 0,

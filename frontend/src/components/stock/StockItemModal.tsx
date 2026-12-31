@@ -78,6 +78,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({
     code: '',
     name: '',
     category: StockCategory.UNIFORME_VIGILANCIA,
+    additionalCategories: [],
     sizeVariation: '',
     description: '',
     currentQuantity: 0,
@@ -216,6 +217,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({
         code: source.code,
         name: source.name,
         category: source.category,
+        additionalCategories: Array.isArray(source.additionalCategories) ? source.additionalCategories : [],
         sizeVariation: source.sizeVariation || '',
         description: source.description || '',
         currentQuantity: source.currentQuantity,
@@ -491,11 +493,18 @@ const StockItemModal: React.FC<StockItemModalProps> = ({
                 <div className="space-y-2">
                   <Label htmlFor="category" className="text-gray-300 flex items-center gap-2 text-sm sm:text-base">
                     <Tag className="h-3 w-3 sm:h-4 sm:w-4 text-seguranca-red flex-shrink-0" />
-                    Categoria *
+                    Categoria Principal *
                   </Label>
                   <Select 
                     value={formData.category} 
-                    onValueChange={(value) => handleInputChange('category', value as StockCategory)}
+                    onValueChange={(value) => {
+                      const nextCat = value as StockCategory;
+                      setFormData((prev) => ({
+                        ...prev,
+                        category: nextCat,
+                        additionalCategories: (prev.additionalCategories || []).filter((c) => c !== nextCat),
+                      }));
+                    }}
                   >
                     <SelectTrigger className="bg-seguranca-black/50 border-gray-600/30 text-white focus:border-seguranca-red/50 focus:ring-seguranca-red/20 h-10 sm:h-11 text-sm sm:text-base">
                       <SelectValue placeholder="Selecione a categoria" />
@@ -522,6 +531,49 @@ const StockItemModal: React.FC<StockItemModalProps> = ({
                     placeholder="Ex: M, G, 42, 44..."
                     className="bg-seguranca-black/50 border-gray-600/30 text-white placeholder-gray-400 focus:border-seguranca-red/50 focus:ring-seguranca-red/20 h-10 sm:h-11 text-sm sm:text-base"
                   />
+                </div>
+              </div>
+
+              {/* Categorias adicionais (um item pode pertencer a mais de uma categoria, ex.: Uniforme + Calçados + EPI) */}
+              <div className="space-y-2 bg-seguranca-black/30 border border-gray-700/50 p-3 rounded-lg">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <Label className="text-gray-300 flex items-center gap-2 text-xs sm:text-sm font-medium">
+                    <Tag className="h-3.5 w-3.5 text-seguranca-yellow flex-shrink-0" />
+                    Categorias Adicionais (opcional)
+                  </Label>
+                  <span className="text-[11px] text-gray-400">
+                    Calçados e EPIs (NR-6 / com CA) são associados automaticamente ao salvar.
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.values(StockCategory)
+                    .filter((cat) => cat !== formData.category)
+                    .map((cat) => {
+                      const selected = (formData.additionalCategories || []).includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setFormData((prev) => {
+                              const current = prev.additionalCategories || [];
+                              const next = current.includes(cat)
+                                ? current.filter((c) => c !== cat)
+                                : [...current, cat];
+                              return { ...prev, additionalCategories: next };
+                            });
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-all ${
+                            selected
+                              ? 'bg-seguranca-red/20 border-seguranca-red text-white'
+                              : 'bg-seguranca-black/60 border-gray-700 text-gray-400 hover:border-gray-500 hover:text-gray-200'
+                          }`}
+                        >
+                          {selected ? '✓ ' : '+ '}
+                          {StockCategoryLabels[cat]}
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
 

@@ -25,15 +25,16 @@ public interface StockItemRepository extends JpaRepository<StockItem, UUID> {
     // Buscar por QR Code
     Optional<StockItem> findByQrCode(String qrCode);
 
-    // Buscar por categoria
-    List<StockItem> findByCategory(StockCategory category);
+    // Buscar por categoria (principal ou adicional)
+    @Query("SELECT DISTINCT si FROM StockItem si LEFT JOIN FETCH si.unit WHERE si.category = :category OR :category MEMBER OF si.additionalCategories")
+    List<StockItem> findByCategory(@Param("category") StockCategory category);
 
     // Buscar ativos
-    @Query("SELECT si FROM StockItem si LEFT JOIN FETCH si.unit WHERE si.active = true")
+    @Query("SELECT DISTINCT si FROM StockItem si LEFT JOIN FETCH si.unit WHERE si.active = true")
     List<StockItem> findByActiveTrue();
 
-    // Buscar por categoria e ativos
-    @Query("SELECT si FROM StockItem si LEFT JOIN FETCH si.unit WHERE si.category = :category AND si.active = true")
+    // Buscar por categoria (principal ou adicional) e ativos
+    @Query("SELECT DISTINCT si FROM StockItem si LEFT JOIN FETCH si.unit WHERE (si.category = :category OR :category MEMBER OF si.additionalCategories) AND si.active = true")
     List<StockItem> findByCategoryAndActiveTrue(@Param("category") StockCategory category);
 
     // Buscar itens com baixo estoque
@@ -47,9 +48,9 @@ public interface StockItemRepository extends JpaRepository<StockItem, UUID> {
     // Buscar por unidade
     List<StockItem> findByUnitId(UUID unitId);
 
-    // Busca com filtros múltiplos (incluindo filtro de estoque zerado)
-    @Query("SELECT si FROM StockItem si WHERE " +
-           "(:category IS NULL OR si.category = :category) AND " +
+    // Busca com filtros múltiplos (incluindo filtro de estoque zerado e categorias adicionais)
+    @Query("SELECT DISTINCT si FROM StockItem si WHERE " +
+           "(:category IS NULL OR si.category = :category OR :category MEMBER OF si.additionalCategories) AND " +
            "(:active IS NULL OR si.active = :active) AND " +
            "(:unitId IS NULL OR si.unit.id = :unitId) AND " +
            "(:lowStock IS NULL OR (:lowStock = true AND si.currentQuantity <= si.minimumQuantity) OR (:lowStock = false)) AND " +
@@ -85,8 +86,9 @@ public interface StockItemRepository extends JpaRepository<StockItem, UUID> {
     @Query("SELECT COALESCE(SUM(COALESCE(si.currentQuantity, 0) * COALESCE(si.unitCost, 0)), 0) FROM StockItem si WHERE si.active = true")
     Double getTotalStockValue();
 
-    // Contar itens por categoria
-    Long countByCategoryAndActiveTrue(StockCategory category);
+    // Contar itens por categoria (principal ou adicional)
+    @Query("SELECT COUNT(DISTINCT si) FROM StockItem si WHERE (si.category = :category OR :category MEMBER OF si.additionalCategories) AND si.active = true")
+    Long countByCategoryAndActiveTrue(@Param("category") StockCategory category);
 
     // Verificar se código já existe
     boolean existsByCodeAndIdNot(String code, UUID id);

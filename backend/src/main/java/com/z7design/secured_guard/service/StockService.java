@@ -214,6 +214,7 @@ public class StockService {
         }
 
         StockItem item = StockItemDTO.toEntity(dto);
+        item.syncAutoCategories();
 
         // Associar unidade se especificada
         if (dto.getUnitId() != null) {
@@ -266,8 +267,12 @@ public class StockService {
         existingItem.setCode(dto.getCode());
         existingItem.setName(dto.getName());
         existingItem.setCategory(dto.getCategory());
+        if (dto.getAdditionalCategories() != null) {
+            existingItem.setAdditionalCategories(new java.util.LinkedHashSet<>(dto.getAdditionalCategories()));
+        }
         existingItem.setRequiresCa(dto.getRequiresCa());
         existingItem.setCaNumber(dto.getCaNumber());
+        existingItem.syncAutoCategories();
         existingItem.setSizeVariation(dto.getSizeVariation());
         existingItem.setDescription(dto.getDescription());
         if (dto.getCurrentQuantity() != null) {

@@ -3,6 +3,7 @@ export interface StockItem {
   code: string;
   name: string;
   category: StockCategory;
+  additionalCategories?: StockCategory[];
   sizeVariation?: string;
   description?: string;
   currentQuantity: number;
@@ -157,7 +158,7 @@ export enum MovementReason {
   COMPRA = 'COMPRA',
   DEVOLUCAO = 'DEVOLUCAO',
   AJUSTE_ENTRADA = 'AJUSTE_ENTRADA',
-  
+
   // Saídas
   ENTREGA_INICIAL = 'ENTREGA_INICIAL',
   REPOSICAO = 'REPOSICAO',
@@ -171,6 +172,7 @@ export interface CreateStockItemDTO {
   code: string;
   name: string;
   category: StockCategory;
+  additionalCategories?: StockCategory[];
   sizeVariation?: string;
   description?: string;
   currentQuantity?: number;
@@ -465,4 +467,4 @@ export interface StockRequisitionAnalyticsDTO {
     }[];
   }[];
 }
-
+
